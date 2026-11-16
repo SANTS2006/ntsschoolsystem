@@ -25,19 +25,95 @@ export interface ApiErrorBody {
   message: string;
   code: string;
   errors: Array<{ field: string | null; message: string }>;
+  /** Server log reference for this request — quoted in the message of unexpected (5xx) failures. */
+  requestId?: string;
+}
+
+/** "date_of_birth" -> "Date of birth", "entries[0].section" -> "Entries 1 › Section". */
+export function humanizeField(field: string): string {
+  return field
+    .split(".")
+    .map((part) => {
+      const match = part.match(/^([^[]*)(?:\[(\d+)\])?$/);
+      const name = (match?.[1] ?? part).replace(/_/g, " ").trim();
+      const label = name ? name.charAt(0).toUpperCase() + name.slice(1) : "Item";
+      return match?.[2] !== undefined ? `${label} ${Number(match[2]) + 1}` : label;
+    })
+    .join(" › ");
+}
+
+const GENERIC_MESSAGES = new Set(["Validation failed.", "Request failed.", ""]);
+
+/** Every problem the server reported, each prefixed with the field it belongs to, as one readable text. */
+function describeErrors(errors: ApiErrorBody["errors"]): string {
+  return errors
+    .map((e) => {
+      const text = e.message.trim();
+      const sentence = /[.!?]$/.test(text) ? text : `${text}.`;
+      return e.field && e.field !== "non_field_errors" ? `${humanizeField(e.field)}: ${sentence}` : sentence;
+    })
+    .join(" ");
+}
+
+function fullMessage(body: ApiErrorBody, status?: number): string {
+  const errors = body.errors ?? [];
+  let message = body.message ?? "";
+  // Older/custom endpoints may still send only a generic headline with the details in `errors`.
+  if (errors.length > 0 && GENERIC_MESSAGES.has(message.trim())) message = describeErrors(errors);
+  if (!message.trim()) message = "The request failed.";
+  if (status && status >= 500 && body.requestId && !message.includes(body.requestId)) {
+    message = `${message} (Reference: ${body.requestId})`;
+  }
+  return message;
 }
 
 export class ApiError extends Error {
   code: string;
   errors: ApiErrorBody["errors"];
   status?: number;
+  requestId?: string;
 
   constructor(body: ApiErrorBody, status?: number) {
-    super(body.message);
+    super(fullMessage(body, status));
     this.name = "ApiError";
     this.code = body.code;
     this.errors = body.errors ?? [];
     this.status = status;
+    this.requestId = body.requestId;
+  }
+}
+
+/** A clear explanation for a failure whose response wasn't the API's usual JSON error (a proxy page, an HTML 500, ...). */
+function describeHttpFailure(status: number): string {
+  switch (status) {
+    case 400:
+      return "The server rejected the request as invalid (error 400).";
+    case 401:
+      return "Your session has expired. Please sign in again (error 401).";
+    case 403:
+      return "You don't have permission to do this (error 403).";
+    case 404:
+      return "What you asked for could not be found — it may have been deleted or the link is wrong (error 404).";
+    case 405:
+      return "This action isn't allowed here (error 405).";
+    case 408:
+      return "The request took too long and was cancelled (error 408). Please try again.";
+    case 409:
+      return "This conflicts with a change someone else just made (error 409). Refresh and try again.";
+    case 413:
+      return "The upload is too large for the server to accept (error 413). Try a smaller file.";
+    case 415:
+      return "The file or data format isn't supported (error 415).";
+    case 429:
+      return "Too many requests in a short time (error 429). Please wait a moment and try again.";
+    case 502:
+    case 503:
+    case 504:
+      return `The server is temporarily unavailable or starting up (error ${status}). Please try again in a moment.`;
+    default:
+      return status >= 500
+        ? `The server ran into a problem while handling this request (error ${status}). Please try again in a moment.`
+        : `The request failed (error ${status}).`;
   }
 }
 
@@ -166,8 +242,8 @@ apiClient.interceptors.response.use(
           message: timedOut
             ? "The server took too long to respond. Please try again."
             : error.response
-              ? "The server had a problem. Please try again in a moment."
-              : "Can't reach the server. Please check your connection.",
+              ? describeHttpFailure(error.response.status)
+              : "Can't reach the server. Please check your internet connection.",
           code: timedOut ? "TIMEOUT" : error.response ? "SERVER_ERROR" : "NETWORK_ERROR",
           errors: [],
         },

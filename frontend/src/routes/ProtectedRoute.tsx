@@ -82,6 +82,12 @@ export function ProtectedRoute() {
     return <Navigate to="/change-password" replace />;
   }
 
+  // Only once they've chosen their own password: the school administrator registered with the school
+  // completes the rest of their staff profile before anything else.
+  if (!user.must_change_password && user.staff_profile_required && location.pathname !== "/complete-staff-profile") {
+    return <Navigate to="/complete-staff-profile" replace />;
+  }
+
   return (
     <>
       <LiveUpdates />

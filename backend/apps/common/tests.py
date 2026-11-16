@@ -386,3 +386,25 @@ class TestResilience:
         assert "forged line" in caplog.text and "\nforged line" not in caplog.text  # collapsed onto one log line
         assert api_client.post("/api/v1/client-errors/", {"kind": "bogus", "message": "x"}, format="json").status_code == 400
         assert api_client.post("/api/v1/client-errors/", {"kind": "render", "message": "x" * 501}, format="json").status_code == 400
+
+
+class TestFullErrorMessages:
+    """Error responses spell out every problem and the field it belongs to, so people can see what went
+    wrong and where without a developer."""
+
+    def test_field_errors_are_named_in_the_message(self):
+        from apps.common.exceptions import _flatten_errors, _summarize
+
+        errors = _flatten_errors({
+            "date_of_birth": ["Enter a valid date."],
+            "non_field_errors": ["This record already exists."],
+            "items": [{}, {"quantity": ["Must be at least 1."]}],
+        })
+
+        assert {"field": "date_of_birth", "message": "Enter a valid date."} in errors
+        assert {"field": None, "message": "This record already exists."} in errors
+        assert {"field": "items[1].quantity", "message": "Must be at least 1."} in errors
+        message = _summarize(errors)
+        assert "Date of birth: Enter a valid date." in message
+        assert "Items 2 › Quantity: Must be at least 1." in message
+        assert "This record already exists." in message

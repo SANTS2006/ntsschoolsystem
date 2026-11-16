@@ -64,10 +64,16 @@ class BulkAcceptSerializer(BulkApplicationIdsSerializer):
     staff number for a staff member. `numbers` maps application id -> that number."""
 
     numbers = serializers.DictField(child=serializers.CharField(max_length=50, allow_blank=True), required=False, default=dict)
+    # application id -> the Role a staff applicant is being taken on as (chosen by the admin here, not by
+    # the applicant on the public form).
+    roles = serializers.DictField(child=serializers.UUIDField(allow_null=True), required=False, default=dict)
 
 
 class BulkRejectSerializer(BulkApplicationIdsSerializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    # Only the Application history page sends this: it lets an already-accepted application be changed to
+    # rejected, which also deactivates the student/staff record its acceptance created.
+    include_accepted = serializers.BooleanField(required=False, default=False)
 
 
 class InviteInterviewSerializer(BulkApplicationIdsSerializer):
@@ -89,8 +95,7 @@ class PublicRoleOptionSerializer(serializers.ModelSerializer):
 
 
 class PublicApplicationSubmitSerializer(serializers.Serializer):
-    """Public, unauthenticated submission (see PublicApplyView) — `applying_for_class`/
-    `applying_for_role` are plain UUIDs here, resolved and validated in `validate()` against the
+    """Public, unauthenticated submission (see PublicApplyView) — `applying_for_class` is a plain UUID here, resolved and validated in `validate()` against the
     `school` passed in via context (never request.user, since there is no authenticated user on
     this request at all)."""
 
@@ -112,7 +117,6 @@ class PublicApplicationSubmitSerializer(serializers.Serializer):
     guardian_phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     guardian_email = serializers.EmailField(required=False, allow_blank=True, default="")
 
-    applying_for_role = serializers.UUIDField(required=False, allow_null=True, default=None)
     job_title = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     qualification = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     years_of_experience = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=0)
@@ -138,15 +142,7 @@ class PublicApplicationSubmitSerializer(serializers.Serializer):
                 ) from exc
             attrs["applying_for_role"] = None
         else:
-            role_id = attrs.get("applying_for_role")
-            if not role_id:
-                raise serializers.ValidationError({"applying_for_role": "Select the role you're applying for."})
-            try:
-                attrs["applying_for_role"] = Role.unscoped_objects.get(pk=role_id, school=school, is_active=True)
-            except Role.DoesNotExist as exc:
-                raise serializers.ValidationError(
-                    {"applying_for_role": "Not a valid role for this school."}
-                ) from exc
+            # A staff applicant doesn't choose a role — the admin assigns one on acceptance.
             attrs["applying_for_class"] = None
         return attrs
 
@@ -164,7 +160,7 @@ class PublicApplicationSubmitSerializer(serializers.Serializer):
                 elif key in attrs:
                     attrs[key] = None if key in ("date_of_birth", "years_of_experience") else ""
                 continue
-            if field["required"] and key not in ("applying_for_class", "applying_for_role"):
+            if field["required"] and key != "applying_for_class":
                 value = attrs.get(key)
                 if value is None or value == "" or value == []:
                     errors[key] = "This field is required."

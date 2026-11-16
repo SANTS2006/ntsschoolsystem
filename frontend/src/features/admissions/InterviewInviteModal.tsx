@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/toastContext";
 
-import { useInviteApplicationsToInterview } from "./useAdmissionsCrud";
+import { describeSkipped, useInviteApplicationsToInterview } from "./useAdmissionsCrud";
 
 export function InterviewInviteModal({
   open,
@@ -37,8 +37,9 @@ export function InterviewInviteModal({
         interview_notes: notes,
       },
       {
-        onSuccess: ({ updated }) => {
-          showToast({ title: `Invited ${updated} applicant(s) to interview` });
+        onSuccess: ({ updated, skipped }) => {
+          const note = describeSkipped(skipped);
+          showToast({ title: `Invited ${updated} applicant(s) to interview`, description: note });
           setInterviewDatetime("");
           setLocation("");
           setNotes("");

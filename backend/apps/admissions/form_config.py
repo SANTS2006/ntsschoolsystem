@@ -2,8 +2,9 @@
 
 A school's admin picks which of the standard questions appear and which are mandatory, and can add
 questions of their own; what isn't customised behaves exactly as the form always has (see
-`DEFAULT_REQUIRED`). The first/last name, email and the class/role being applied for are *locked*:
-every application needs them to be reviewed and, on acceptance, turned into a student/staff record."""
+`DEFAULT_REQUIRED`). The first/last name, email and (for a student) the class being applied for are *locked*:
+every application needs them to be reviewed and, on acceptance, turned into a student/staff record.
+A staff applicant no longer picks a role: the admin assigns one when accepting them."""
 
 import secrets
 
@@ -29,8 +30,8 @@ STANDARD_FIELDS: dict[str, list[dict]] = {
         {"key": "guardian_email", "label": "Guardian email", "type": "email"},
         {"key": "documents", "label": "Supporting documents", "type": "files"},
     ],
+    # No "role" question: the school decides which role a staff applicant gets when it accepts them.
     Application.Kind.STAFF: _BASE + [
-        {"key": "applying_for_role", "label": "Applying for role", "type": "role", "locked": True},
         {"key": "job_title", "label": "Job title", "type": "text"},
         {"key": "qualification", "label": "Qualification", "type": "text"},
         {"key": "years_of_experience", "label": "Years of experience", "type": "number"},
@@ -39,7 +40,7 @@ STANDARD_FIELDS: dict[str, list[dict]] = {
 }
 
 # Mandatory unless the school says otherwise — and for the locked fields, always.
-DEFAULT_REQUIRED = {"first_name", "last_name", "email", "applying_for_class", "applying_for_role"}
+DEFAULT_REQUIRED = {"first_name", "last_name", "email", "applying_for_class"}
 
 # What an admin can ask for beyond the standard questions. "select" is a dropdown, "radio" shows all
 # the choices at once for picking one, "multiselect" lets the applicant tick several, "checkbox" is a

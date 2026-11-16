@@ -98,6 +98,18 @@ def create_school(
     admin_role = Role.unscoped_objects.get(school=school, slug="school-administrator")
     assign_role(user=admin_user, role=admin_role, assigned_by=created_by)
 
+    # The school administrator is also one of the school's staff. Only their name and email are known
+    # here; after their first sign-in and password change they're asked to complete the rest of their
+    # staff profile (profile_completed=False — see apps.staff.views.StaffViewSet.my_profile).
+    from apps.staff.models import Staff
+
+    Staff.unscoped_objects.create(
+        school=school,
+        user=admin_user,
+        job_title="School Administrator",
+        profile_completed=False,
+    )
+
     log_action(
         action="platform.school_created",
         actor=created_by,

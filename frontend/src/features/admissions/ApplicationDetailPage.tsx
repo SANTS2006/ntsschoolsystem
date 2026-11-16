@@ -108,7 +108,10 @@ export function ApplicationDetailPage() {
             <CardTitle>Staff application details</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Applying for role" value={application.applying_for_role_name} />
+            <Field
+              label={application.status === "accepted" ? "Role assigned" : "Role"}
+              value={application.applying_for_role_name ?? (application.status === "accepted" ? null : "Assigned on acceptance")}
+            />
             <Field label="Job title" value={application.job_title} />
             <Field label="Qualification" value={application.qualification} />
             <Field label="Years of experience" value={application.years_of_experience} />

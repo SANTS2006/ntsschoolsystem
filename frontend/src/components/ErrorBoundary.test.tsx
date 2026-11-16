@@ -22,8 +22,11 @@ describe("ErrorBoundary", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong while loading this page");
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
-    // no stack trace or internal message is shown to the user
-    expect(screen.queryByText(/page exploded/)).not.toBeInTheDocument();
+    // The error itself is available (collapsed) under "Error details", so the person can tell what failed
+    // and where — but never the stack trace.
+    expect(screen.getByText("Error details")).toBeInTheDocument();
+    expect(screen.getByText(/Error: page exploded/)).toBeInTheDocument();
+    expect(screen.queryByText(/at Boom/)).not.toBeInTheDocument();
   });
 
   it("Try again re-renders the page", async () => {

@@ -116,8 +116,9 @@ function KindEditor({ kind, config }: { kind: ApplicationKind; config: FormConfi
         <CardHeader>
           <CardTitle>Standard questions</CardTitle>
           <p className="text-sm text-[var(--color-text-muted)]">
-            Choose which questions {kind} applicants see and which they must answer. Names, email and the
-            {kind === "student" ? " class" : " role"} being applied for are always asked.
+            Choose which questions {kind} applicants see and which they must answer. Names and email
+            {kind === "student" ? ", and the class being applied for, are" : " are"} always asked.
+            {kind === "staff" && " Staff applicants don't choose a role — you assign one when you accept them."}
           </p>
         </CardHeader>
         <CardContent>

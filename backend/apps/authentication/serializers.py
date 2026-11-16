@@ -44,6 +44,16 @@ class CurrentUserSerializer(serializers.Serializer):
     two_factor_enabled = serializers.SerializerMethodField()
     two_factor_required = serializers.SerializerMethodField()
     must_change_password = serializers.BooleanField(read_only=True)
+    # The person has a staff record created for them with only the basics (the school administrator
+    # registered with the school) and must complete it before using the app — after any password change.
+    staff_profile_required = serializers.SerializerMethodField()
+
+    def get_staff_profile_required(self, user):
+        from apps.staff.models import Staff
+
+        return Staff.unscoped_objects.filter(
+            user_id=user.pk, profile_completed=False
+        ).exclude(employment_status=Staff.EmploymentStatus.TERMINATED).exists()
 
     def get_two_factor_enabled(self, user):
         from . import two_factor

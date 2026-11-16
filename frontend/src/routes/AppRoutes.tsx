@@ -25,6 +25,7 @@ import { ProtectedRoute } from "./ProtectedRoute";
 // matters for an installable app opened from a phone's home screen.
 const ApplicationDetailPage = lazyRetry(() => import("@/features/admissions/ApplicationDetailPage").then((m) => ({ default: m.ApplicationDetailPage })));
 const ApplicationFormBuilderPage = lazyRetry(() => import("@/features/admissions/ApplicationFormBuilderPage").then((m) => ({ default: m.ApplicationFormBuilderPage })));
+const ApplicationHistoryPage = lazyRetry(() => import("@/features/admissions/ApplicationHistoryPage").then((m) => ({ default: m.ApplicationHistoryPage })));
 const ApplicationsListPage = lazyRetry(() => import("@/features/admissions/ApplicationsListPage").then((m) => ({ default: m.ApplicationsListPage })));
 const PublicApplyPage = lazyRetry(() => import("@/features/admissions/PublicApplyPage").then((m) => ({ default: m.PublicApplyPage })));
 const AcademicYearFormPage = lazyRetry(() => import("@/features/academics/AcademicYearFormPage").then((m) => ({ default: m.AcademicYearFormPage })));
@@ -284,6 +285,7 @@ const VehicleFormPage = lazyRetry(() => import("@/features/transport/VehicleForm
 const VehicleMaintenanceFormPage = lazyRetry(() => import("@/features/transport/VehicleMaintenanceFormPage").then((m) => ({ default: m.VehicleMaintenanceFormPage })));
 const VehicleMaintenanceListPage = lazyRetry(() => import("@/features/transport/VehicleMaintenanceListPage").then((m) => ({ default: m.VehicleMaintenanceListPage })));
 const VehiclesListPage = lazyRetry(() => import("@/features/transport/VehiclesListPage").then((m) => ({ default: m.VehiclesListPage })));
+const CompleteStaffProfilePage = lazyRetry(() => import("@/features/staff/CompleteStaffProfilePage").then((m) => ({ default: m.CompleteStaffProfilePage })));
 const ForcedPasswordChangePage = lazyRetry(() => import("@/features/auth/ForcedPasswordChangePage").then((m) => ({ default: m.ForcedPasswordChangePage })));
 
 export function AppRoutes() {
@@ -322,6 +324,7 @@ export function AppRoutes() {
 
         <Route element={<AuthLayout />}>
           <Route path="/change-password" element={<ForcedPasswordChangePage />} />
+          <Route path="/complete-staff-profile" element={<CompleteStaffProfilePage />} />
         </Route>
 
         <Route element={<AccountLayout />}>
@@ -376,6 +379,7 @@ export function AppRoutes() {
           <Route path="/idcards" element={<IdCardsPage />} />
           <Route path="/my-id-card" element={<MyIdCardPage />} />
           <Route path="/admissions/applications" element={<ApplicationsListPage />} />
+          <Route path="/admissions/history" element={<ApplicationHistoryPage />} />
           <Route path="/admissions/applications/:id" element={<ApplicationDetailPage />} />
           <Route path="/admissions/form" element={<ApplicationFormBuilderPage />} />
           <Route path="/roles" element={<RolesListPage />} />

@@ -309,6 +309,7 @@ export const NAV_CONFIG: NavItem[] = [
     permission: "admissions.view",
     children: [
       { to: "/admissions/applications", label: "Applications" },
+      { to: "/admissions/history", label: "Application history" },
       { to: "/admissions/form", label: "Application form" },
     ],
   },

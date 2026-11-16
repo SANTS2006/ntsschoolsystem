@@ -113,7 +113,7 @@ function SettingsCard({ settings }: { settings: BackupSettings }) {
     setError(null);
     save.mutate(values, {
       onSuccess: () => showToast({ title: "Backup settings saved" }),
-      onError: (err: ApiError) => setError(err.errors[0]?.message ?? err.message),
+      onError: (err: ApiError) => setError(err.message),
     });
   };
 

@@ -13,7 +13,7 @@ from apps.common.views import TenantScopedModelViewSet
 from apps.tenants.services import get_current_school
 
 from .models import Staff
-from .serializers import StaffSerializer
+from .serializers import MyStaffProfileSerializer, StaffSerializer
 
 _ACTION_SUFFIX = {
     "list": "view",
@@ -50,6 +50,11 @@ class StaffViewSet(TenantScopedModelViewSet):
     }
 
     def get_permissions(self):
+        if self.action == "my_profile":
+            # Your own staff record only — no staff.* permission needed to complete it.
+            from rest_framework.permissions import IsAuthenticated
+
+            return [IsAuthenticated()]
         if self.action == "reset_password":
             return [require_permission("users.reset_password")()]
         code = f"staff.{_ACTION_SUFFIX.get(self.action, 'view')}"
@@ -92,6 +97,37 @@ class StaffViewSet(TenantScopedModelViewSet):
             entity_id=str(instance.pk),
             severity="warning",
         )
+
+    @action(detail=False, methods=["get", "put", "patch"], url_path="my-profile")
+    def my_profile(self, request):
+        """The signed-in person's own staff record. Used by the first-sign-in "complete your staff
+        profile" step for the school administrator (whose record was created with only the details
+        entered when the school was registered); saving it marks the profile complete."""
+        staff = (
+            Staff.unscoped_objects.select_related("user", "department")
+            .filter(user_id=request.user.pk)
+            .first()
+        )
+        if staff is None:
+            return Response(
+                {"success": False, "message": "You don't have a staff profile.", "code": "NOT_FOUND", "errors": []},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if request.method == "GET":
+            return Response(MyStaffProfileSerializer(staff, context={"request": request}).data)
+        serializer = MyStaffProfileSerializer(
+            staff, data=request.data, partial=request.method == "PATCH", context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        log_action(
+            action="staff.profile_completed",
+            actor=request.user,
+            school=staff.school,
+            entity_type="Staff",
+            entity_id=str(staff.pk),
+        )
+        return Response(MyStaffProfileSerializer(staff, context={"request": request}).data)
 
     @action(detail=True, methods=["post"], url_path="delete-permanently")
     def delete_permanently(self, request, pk=None):

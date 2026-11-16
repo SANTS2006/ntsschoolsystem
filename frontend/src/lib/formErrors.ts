@@ -20,11 +20,9 @@ export function applyFieldErrors<T extends FieldValues>(
   return fieldErrors.length > 0;
 }
 
-/** The best single message for a generic banner, when `applyFieldErrors` found nothing to
- * attach to a field. Prefers the first entry in `errors` over the top-level `message` — DRF's
- * exception handler reduces `message` to a generic "Validation failed." the moment *any* error
- * is tagged to a field, and that includes `non_field_errors` (a whole-form error, e.g. "this
- * record already exists," that's still specific — just not about one particular input). */
+/** The full message for a banner or toast: every problem the server reported, each labelled with
+ * the field it belongs to (ApiError builds this — see `fullMessage` in api-client.ts), so the person
+ * can see exactly what went wrong and where, not just the first problem or a generic headline. */
 export function generalErrorMessage(err: ApiError): string {
-  return err.errors[0]?.message ?? err.message;
+  return err.message;
 }

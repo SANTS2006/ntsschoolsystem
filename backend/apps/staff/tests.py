@@ -253,3 +253,85 @@ class TestStaffRoles:
 
         response = api_client.post(f"/api/v1/staff/{staff.id}/roles/", {"role_ids": []}, format="json")
         assert response.status_code == 403
+
+
+class TestSchoolAdministratorStaffOnboarding:
+    """The school administrator entered when a school is registered is added to that school's staff and,
+    after their first sign-in and password change, completes the rest of their staff profile themselves."""
+
+    def _admin_with_pending_profile(self):
+        seed_permission_catalog()
+        school = SchoolFactory()
+        seed_default_roles_for_school(school)
+        admin = UserFactory(school=school, first_name="Grace", last_name="Greenwood")
+        assign_role(user=admin, role=Role.unscoped_objects.get(school=school, slug="school-administrator"))
+        staff = Staff.unscoped_objects.create(
+            school=school, user=admin, job_title="School Administrator", profile_completed=False
+        )
+        return school, admin, staff
+
+    def test_registering_a_school_adds_its_administrator_as_staff(self):
+        from apps.tenants.services import create_school
+        from apps.users.models import User
+
+        seed_permission_catalog()
+        school = create_school(
+            name="Greenwood High", slug="greenwood-high", admin_email="admin@greenwood.test",
+            admin_first_name="Grace", admin_last_name="Greenwood",
+        )
+
+        admin = User.objects.get(email="admin@greenwood.test")
+        staff = Staff.unscoped_objects.get(user=admin)
+        assert staff.school_id == school.id
+        assert staff.profile_completed is False
+        assert staff.employment_status == Staff.EmploymentStatus.ACTIVE
+
+    def test_me_says_the_staff_profile_must_be_completed(self, api_client):
+        _, admin, _ = self._admin_with_pending_profile()
+        _login(api_client, admin)
+
+        me = api_client.get("/api/v1/auth/me/")
+
+        assert me.data["user"]["staff_profile_required"] is True
+
+    def test_completing_the_profile_saves_it_and_clears_the_prompt(self, api_client):
+        _, admin, staff = self._admin_with_pending_profile()
+        _login(api_client, admin)
+
+        prefilled = api_client.get("/api/v1/staff/my-profile/")
+        assert prefilled.status_code == 200
+        assert prefilled.data["first_name"] == "Grace"
+        assert prefilled.data["email"] == admin.email
+
+        response = api_client.put(
+            "/api/v1/staff/my-profile/",
+            {
+                "first_name": "Grace", "last_name": "Greenwood", "phone_number": "+23276000000",
+                "staff_id": "ADM-001", "job_title": "School Administrator", "qualification": "MEd",
+                "hire_date": "2026-01-05", "emergency_contact_name": "John Greenwood",
+                "emergency_contact_phone": "+23276111111",
+            },
+            format="multipart",
+        )
+
+        assert response.status_code == 200, response.data
+        staff.refresh_from_db()
+        admin.refresh_from_db()
+        assert staff.profile_completed is True
+        assert staff.staff_id == "ADM-001"
+        assert admin.phone_number == "+23276000000"
+        assert api_client.get("/api/v1/auth/me/").data["user"]["staff_profile_required"] is False
+
+    def test_required_details_are_enforced_with_field_by_field_messages(self, api_client):
+        _, admin, staff = self._admin_with_pending_profile()
+        _login(api_client, admin)
+
+        response = api_client.put("/api/v1/staff/my-profile/", {"first_name": "Grace"}, format="multipart")
+
+        assert response.status_code == 400
+        fields = {e["field"] for e in response.data["errors"]}
+        assert {"staff_id", "job_title", "hire_date", "phone_number"} <= fields
+        # The message names each field, so a banner or toast says exactly what is missing.
+        assert "Staff id:" in response.data["message"]
+        staff.refresh_from_db()
+        assert staff.profile_completed is False

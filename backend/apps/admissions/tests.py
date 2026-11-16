@@ -33,7 +33,7 @@ def _school_administrator():
 
 
 class TestPublicApplicationOptions:
-    def test_returns_classes_and_assignable_roles(self, api_client):
+    def test_returns_classes_and_no_roles(self, api_client):
         school, _ = _school_administrator()
         school_class = SchoolClassFactory(school=school)
 
@@ -42,10 +42,10 @@ class TestPublicApplicationOptions:
         assert response.status_code == 200
         class_names = [c["name"] for c in response.data["classes"]]
         assert school_class.name in class_names
-        role_slugs = {r["name"] for r in response.data["roles"]}
-        # "student" is excluded — a staff applicant never applies for the student role.
-        assert "Student" not in role_slugs
-        assert "Teacher" in role_slugs
+        # Staff applicants no longer choose a role — the admin assigns it on acceptance.
+        assert response.data["roles"] == []
+        staff_keys = {f["key"] for f in response.data["form"]["staff"]["fields"]}
+        assert "applying_for_role" not in staff_keys
 
     def test_unknown_school_slug_404s(self, api_client):
         response = api_client.get("/api/v1/admissions/apply/no-such-school/options/")
@@ -105,6 +105,7 @@ class TestPublicApplySubmission:
                 "first_name": "Kofi",
                 "last_name": "Mensah",
                 "email": "kofi@example.test",
+                # Sent by an old client: ignored, the applicant no longer picks a role.
                 "applying_for_role": str(teacher_role.id),
                 "job_title": "Mathematics Teacher",
             },
@@ -114,9 +115,9 @@ class TestPublicApplySubmission:
         assert response.status_code == 201
         application = Application.unscoped_objects.get(school=school, email="kofi@example.test")
         assert application.kind == Application.Kind.STAFF
-        assert application.applying_for_role_id == teacher_role.id
+        assert application.applying_for_role_id is None
 
-    def test_staff_application_requires_a_role(self, api_client):
+    def test_staff_application_needs_no_role(self, api_client):
         school, _ = _school_administrator()
 
         response = api_client.post(
@@ -124,7 +125,7 @@ class TestPublicApplySubmission:
             {"kind": "staff", "first_name": "Kofi", "last_name": "Mensah", "email": "kofi2@example.test"},
             format="multipart",
         )
-        assert response.status_code == 400
+        assert response.status_code == 201
 
     def test_cannot_apply_for_another_schools_class(self, api_client):
         school, _ = _school_administrator()
@@ -287,14 +288,17 @@ class TestBulkAccept:
             first_name="Kofi",
             last_name="Mensah",
             email="kofi@example.test",
-            applying_for_role=teacher_role,
             job_title="Mathematics Teacher",
         )
         _login(api_client, admin)
 
         response = api_client.post(
             "/api/v1/admissions/applications/bulk-accept/",
-            {"application_ids": [str(application.id)], "numbers": {str(application.id): "T-007"}},
+            {
+                "application_ids": [str(application.id)],
+                "numbers": {str(application.id): "T-007"},
+                "roles": {str(application.id): str(teacher_role.id)},
+            },
             format="json",
         )
 
@@ -308,6 +312,34 @@ class TestBulkAccept:
         assert staff.job_title == "Mathematics Teacher"
         assert staff.staff_id == "T-007"
         assert UserRole.unscoped_objects.filter(user=user, role=teacher_role).exists()
+        # The role the admin chose is recorded on the application.
+        assert application.applying_for_role_id == teacher_role.id
+
+    def test_a_staff_applicant_needs_a_role_chosen_on_acceptance(self, api_client):
+        school, admin = _school_administrator()
+        application = Application.objects.create(
+            school=school, kind="staff", first_name="Kofi", last_name="Mensah", email="kofi@example.test",
+        )
+        _login(api_client, admin)
+
+        response = api_client.post(
+            "/api/v1/admissions/applications/bulk-accept/",
+            {"application_ids": [str(application.id)], "numbers": {str(application.id): "T-007"}},
+            format="json",
+        )
+
+        assert response.data["accepted"] == 0
+        assert "role" in response.data["skipped"][0]["reason"]
+
+    def test_role_options_excludes_the_student_role(self, api_client):
+        school, admin = _school_administrator()
+        _login(api_client, admin)
+
+        response = api_client.get("/api/v1/admissions/applications/role-options/")
+
+        assert response.status_code == 200
+        names = {r["name"] for r in response.data["roles"]}
+        assert "Teacher" in names and "Student" not in names
 
     def test_skips_a_student_application_with_no_class_specified(self, api_client):
         school, admin = _school_administrator()
@@ -338,13 +370,16 @@ class TestBulkAccept:
             first_name="Kofi",
             last_name="Mensah",
             email="taken@example.test",
-            applying_for_role=teacher_role,
         )
         _login(api_client, admin)
 
         response = api_client.post(
             "/api/v1/admissions/applications/bulk-accept/",
-            {"application_ids": [str(application.id)], "numbers": {str(application.id): "T-008"}},
+            {
+                "application_ids": [str(application.id)],
+                "numbers": {str(application.id): "T-008"},
+                "roles": {str(application.id): str(teacher_role.id)},
+            },
             format="json",
         )
 
@@ -488,11 +523,17 @@ class TestAcceptanceNumbersAndGuardian:
         )
 
     def _accept(self, api_client, applications_and_numbers):
+        roles = {
+            str(a.id): str(Role.unscoped_objects.get(school=a.school, slug="teacher").id)
+            for a, _ in applications_and_numbers
+            if a.kind == "staff"
+        }
         return api_client.post(
             "/api/v1/admissions/applications/bulk-accept/",
             {
                 "application_ids": [str(a.id) for a, _ in applications_and_numbers],
                 "numbers": {str(a.id): n for a, n in applications_and_numbers},
+                "roles": roles,
             },
             format="json",
         )
@@ -515,7 +556,6 @@ class TestAcceptanceNumbersAndGuardian:
         student_app = self._student_application(school)
         staff_app = Application.objects.create(
             school=school, kind="staff", first_name="Kofi", last_name="Mensah", email="kofi@example.test",
-            applying_for_role=Role.unscoped_objects.get(school=school, slug="teacher"),
         )
         _login(api_client, admin)
 
@@ -674,3 +714,100 @@ class TestMoreQuestionTypes:
             {"custom_fields": [{"label": "Pick", "type": "radio", "options": ["Only one"]}]}, format="json",
         )
         assert response.status_code == 400
+
+
+class TestDecidedApplicationsAndHistory:
+    def _accepted_student(self, api_client, school):
+        school_class = SchoolClassFactory(school=school)
+        application = Application.objects.create(
+            school=school, kind="student", first_name="Ama", last_name="Koroma", email="ama@example.test",
+            applying_for_class=school_class,
+        )
+        response = api_client.post(
+            "/api/v1/admissions/applications/bulk-accept/",
+            {"application_ids": [str(application.id)], "numbers": {str(application.id): "ADM-1"}},
+            format="json",
+        )
+        assert response.data["accepted"] == 1, response.data
+        application.refresh_from_db()
+        return application
+
+    def test_an_accepted_application_cannot_be_shortlisted_invited_or_rejected_from_the_main_table(self, api_client):
+        school, admin = _school_administrator()
+        _login(api_client, admin)
+        application = self._accepted_student(api_client, school)
+        ids = {"application_ids": [str(application.id)]}
+
+        shortlist = api_client.post("/api/v1/admissions/applications/bulk-shortlist/", ids, format="json")
+        invite = api_client.post(
+            "/api/v1/admissions/applications/invite-interview/",
+            {**ids, "interview_datetime": "2030-01-01T10:00:00Z"},
+            format="json",
+        )
+        reject = api_client.post("/api/v1/admissions/applications/bulk-reject/", ids, format="json")
+        accept_again = api_client.post(
+            "/api/v1/admissions/applications/bulk-accept/",
+            {**ids, "numbers": {str(application.id): "ADM-2"}},
+            format="json",
+        )
+
+        for response in (shortlist, invite, reject):
+            assert response.data["updated"] == 0
+            assert len(response.data["skipped"]) == 1
+        assert accept_again.data["accepted"] == 0
+        application.refresh_from_db()
+        assert application.status == Application.Status.ACCEPTED
+        assert Student.unscoped_objects.filter(school=school).count() == 1
+
+    def test_stage_filter_separates_open_applications_from_history(self, api_client):
+        school, admin = _school_administrator()
+        _login(api_client, admin)
+        accepted = self._accepted_student(api_client, school)
+        rejected = Application.objects.create(
+            school=school, kind="student", first_name="R", last_name="J", email="r@j.test",
+            status=Application.Status.REJECTED,
+        )
+        still_open = Application.objects.create(
+            school=school, kind="student", first_name="O", last_name="P", email="o@p.test"
+        )
+
+        open_ids = {a["id"] for a in api_client.get("/api/v1/admissions/applications/?stage=open").data["results"]}
+        history_ids = {
+            a["id"] for a in api_client.get("/api/v1/admissions/applications/?stage=history").data["results"]
+        }
+
+        assert open_ids == {str(still_open.id)}
+        assert history_ids == {str(accepted.id), str(rejected.id)}
+
+    def test_history_can_reject_an_accepted_application_and_accept_it_again(self, api_client):
+        school, admin = _school_administrator()
+        _login(api_client, admin)
+        application = self._accepted_student(api_client, school)
+        student = application.created_student
+
+        response = api_client.post(
+            "/api/v1/admissions/applications/bulk-reject/",
+            {"application_ids": [str(application.id)], "reason": "Offer withdrawn.", "include_accepted": True},
+            format="json",
+        )
+
+        assert response.data["updated"] == 1, response.data
+        application.refresh_from_db()
+        student.refresh_from_db()
+        assert application.status == Application.Status.REJECTED
+        assert student.status == Student.Status.WITHDRAWN
+        assert student.user.is_active is False
+
+        response = api_client.post(
+            "/api/v1/admissions/applications/bulk-accept/",
+            {"application_ids": [str(application.id)], "numbers": {str(application.id): "ADM-1"}},
+            format="json",
+        )
+
+        assert response.data["accepted"] == 1, response.data
+        application.refresh_from_db()
+        student.refresh_from_db()
+        assert application.status == Application.Status.ACCEPTED
+        assert student.status == Student.Status.ADMITTED
+        assert student.user.is_active is True
+        assert Student.unscoped_objects.filter(school=school).count() == 1

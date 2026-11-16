@@ -16,7 +16,7 @@ from .models import Application, ApplicationDocument
 
 class ApplicationAcceptError(Exception):
     """Raised when one application in a bulk-accept batch can't be accepted as submitted (missing
-    a required applied-for class/role, or its email collides with an existing account) — the
+    a required applied-for class, no role chosen for a staff applicant, or its email collides with an existing account) — the
     caller (ApplicationViewSet.bulk_accept) catches this per-application and keeps processing the
     rest of the batch, the same skip-and-report shape as
     apps.finance.services.generate_invoices_from_structure."""
@@ -47,16 +47,46 @@ def submit_application(*, school, kind, documents=None, custom_files=None, **fie
     return application
 
 
-def shortlist_applications(application_ids, *, school):
+# Applications still being considered. Once accepted or rejected an application leaves the main
+# Applications table for the Application history page, and only that page can change the decision.
+OPEN_STATUSES = (
+    Application.Status.SUBMITTED,
+    Application.Status.SHORTLISTED,
+    Application.Status.INTERVIEW_SCHEDULED,
+)
+DECIDED_STATUSES = (Application.Status.ACCEPTED, Application.Status.REJECTED)
+
+
+def _skip(application, reason):
+    return {"id": str(application.id), "name": application.full_name, "reason": reason}
+
+
+def _split_open(application_ids, *, school):
+    """(open applications, skipped) — `skipped` names every already-decided application in the
+    selection and why it was left alone, so the admin sees exactly what happened."""
     applications = list(Application.unscoped_objects.filter(school=school, pk__in=application_ids))
+    open_, skipped = [], []
+    for application in applications:
+        if application.status in OPEN_STATUSES:
+            open_.append(application)
+        else:
+            skipped.append(_skip(
+                application,
+                f"Already {application.get_status_display().lower()} — change it from Application history.",
+            ))
+    return open_, skipped
+
+
+def shortlist_applications(application_ids, *, school):
+    applications, skipped = _split_open(application_ids, school=school)
     for application in applications:
         application.status = Application.Status.SHORTLISTED
         application.save(update_fields=["status"])
-    return applications
+    return applications, skipped
 
 
 def invite_applications_to_interview(application_ids, *, school, interview_datetime, location, notes, request=None):
-    applications = list(Application.unscoped_objects.filter(school=school, pk__in=application_ids))
+    applications, skipped = _split_open(application_ids, school=school)
     for application in applications:
         application.interview_datetime = interview_datetime
         application.interview_location = location
@@ -66,19 +96,69 @@ def invite_applications_to_interview(application_ids, *, school, interview_datet
             update_fields=["interview_datetime", "interview_location", "interview_notes", "status"]
         )
         send_interview_invite_email(application=application, request=request)
-    return applications
+    return applications, skipped
 
 
-def reject_applications(application_ids, *, school, reason, actor):
+def _revoke_acceptance(application):
+    """Undoes what accepting did, without destroying anything: the student/staff record it created is
+    deactivated (staff terminated, student withdrawn) and their sign-in disabled. The link from the
+    application is kept, so accepting it again later reactivates the same record instead of failing on
+    "an account with this email already exists"."""
+    from apps.authentication.services import blacklist_all_outstanding_tokens
+    from apps.staff.models import Staff
+    from apps.students.models import Student
+
+    user = None
+    if application.created_staff_id:
+        staff = application.created_staff
+        staff.employment_status = Staff.EmploymentStatus.TERMINATED
+        staff.save(update_fields=["employment_status"])
+        user = staff.user
+    elif application.created_student_id:
+        student = application.created_student
+        student.status = Student.Status.WITHDRAWN
+        student.save(update_fields=["status"])
+        user = student.user
+    if user is not None and user.is_active:
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        blacklist_all_outstanding_tokens(user)
+
+
+@transaction.atomic
+def reject_applications(application_ids, *, school, reason, actor, include_accepted=False):
+    """Rejects open applications. With `include_accepted` (sent only by the Application history page)
+    an already-accepted application can be rejected too — see _revoke_acceptance. Returns
+    (rejected, skipped)."""
     applications = list(Application.unscoped_objects.filter(school=school, pk__in=application_ids))
+    rejected, skipped = [], []
     for application in applications:
+        if application.status == Application.Status.REJECTED:
+            skipped.append(_skip(application, "Already rejected."))
+            continue
+        was_accepted = application.status == Application.Status.ACCEPTED
+        if was_accepted and not include_accepted:
+            skipped.append(_skip(application, "Already accepted — change it from Application history."))
+            continue
+        if was_accepted:
+            _revoke_acceptance(application)
         application.status = Application.Status.REJECTED
         application.rejection_reason = reason
         application.reviewed_by = actor
         application.decided_at = timezone.now()
         application.save(update_fields=["status", "rejection_reason", "reviewed_by", "decided_at"])
+        log_action(
+            action="admissions.application_rejected",
+            actor=actor,
+            school=application.school,
+            entity_type="Application",
+            entity_id=str(application.id),
+            after={"reason": reason, "previously_accepted": was_accepted},
+            severity="warning" if was_accepted else "info",
+        )
         send_application_rejected_email(application=application, request=None)
-    return applications
+        rejected.append(application)
+    return rejected, skipped
 
 
 def _create_user_without_email(*, email, first_name, last_name, school):
@@ -142,14 +222,70 @@ def _clean_number(value, label):
     return number
 
 
+def _reset_to_default_password(user):
+    password = generate_default_password(user.school)
+    user.set_password(password)
+    user.must_change_password = True
+    user.is_active = True
+    user.save(update_fields=["password", "must_change_password", "is_active"])
+    return password
+
+
+def _mark_accepted(application, *, actor, after, **links):
+    application.status = Application.Status.ACCEPTED
+    application.reviewed_by = actor
+    application.decided_at = timezone.now()
+    application.rejection_reason = ""
+    for name, value in links.items():
+        setattr(application, name, value)
+    application.save(update_fields=["status", "reviewed_by", "decided_at", "rejection_reason", *links])
+    log_action(
+        action="admissions.application_accepted",
+        actor=actor,
+        school=application.school,
+        entity_type="Application",
+        entity_id=str(application.id),
+        after=after,
+    )
+
+
+def _reaccept_student(application, *, actor, request, admission_number):
+    """An application that was accepted, later rejected from Application history, and is now accepted
+    again: the student record it created is brought back rather than duplicated."""
+    from apps.students.models import Student
+
+    student = application.created_student
+    taken = (
+        Student.unscoped_objects.filter(school=application.school, admission_number__iexact=admission_number)
+        .exclude(pk=student.pk)
+        .first()
+    )
+    if taken is not None:
+        raise ApplicationAcceptError(f'Admission number "{admission_number}" already belongs to {taken.full_name}.')
+    student.admission_number = admission_number
+    student.status = Student.Status.ADMITTED
+    student.save(update_fields=["admission_number", "status"])
+    if student.user_id:
+        password = _reset_to_default_password(student.user)
+        send_application_accepted_student_email(
+            application=application, user=student.user, password=password, request=request
+        )
+    _mark_accepted(application, actor=actor, after={"created_student": str(student.id), "reactivated": True})
+    return student
+
+
 @transaction.atomic
 def accept_student_application(application, *, actor, request=None, admission_number=None):
     from apps.students.models import Student
     from apps.students.services import StudentAccountError, provision_student_account
 
+    if application.status == Application.Status.ACCEPTED:
+        raise ApplicationAcceptError("This application has already been accepted.")
     if application.applying_for_class_id is None:
         raise ApplicationAcceptError("No class was specified on this application.")
     admission_number = _clean_number(admission_number, "admission number")
+    if application.created_student_id:
+        return _reaccept_student(application, actor=actor, request=request, admission_number=admission_number)
     taken = Student.unscoped_objects.filter(school=application.school, admission_number__iexact=admission_number).first()
     if taken is not None:
         raise ApplicationAcceptError(f'Admission number "{admission_number}" already belongs to {taken.full_name}.')
@@ -184,29 +320,68 @@ def accept_student_application(application, *, actor, request=None, admission_nu
             application=application, user=user, password=password, request=request
         )
 
-    application.status = Application.Status.ACCEPTED
-    application.reviewed_by = actor
-    application.decided_at = timezone.now()
-    application.created_student = student
-    application.save(update_fields=["status", "reviewed_by", "decided_at", "created_student"])
-    log_action(
-        action="admissions.application_accepted",
-        actor=actor,
-        school=application.school,
-        entity_type="Application",
-        entity_id=str(application.id),
-        after={"created_student": str(student.id)},
-    )
+    _mark_accepted(application, actor=actor, after={"created_student": str(student.id)}, created_student=student)
     return student
 
 
-@transaction.atomic
-def accept_staff_application(application, *, actor, request=None, staff_number=None):
+def _resolve_role(application, role_id):
+    """The role the admin picked for this staff applicant in the Accept dialog."""
+    from apps.authorization.models import Role
+
+    if not role_id:
+        raise ApplicationAcceptError("Choose the role this staff member will have.")
+    role = (
+        Role.unscoped_objects.filter(pk=role_id, school=application.school, is_active=True)
+        .exclude(slug="student")
+        .first()
+    )
+    if role is None:
+        raise ApplicationAcceptError("The chosen role isn't an active staff role in this school.")
+    return role
+
+
+def _reaccept_staff(application, *, actor, request, staff_number, role):
+    from apps.authorization.services import set_user_roles
     from apps.staff.models import Staff
 
-    if application.applying_for_role_id is None:
-        raise ApplicationAcceptError("No role was specified on this application.")
+    staff = application.created_staff
+    taken = (
+        Staff.unscoped_objects.filter(school=application.school, staff_id__iexact=staff_number)
+        .exclude(pk=staff.pk)
+        .select_related("user")
+        .first()
+    )
+    if taken is not None:
+        raise ApplicationAcceptError(f'Staff number "{staff_number}" already belongs to {taken.user.full_name}.')
+    staff.staff_id = staff_number
+    staff.employment_status = Staff.EmploymentStatus.ACTIVE
+    staff.save(update_fields=["staff_id", "employment_status"])
+    set_user_roles(user=staff.user, roles=[role], assigned_by=actor)
+    password = _reset_to_default_password(staff.user)
+    send_application_accepted_staff_email(
+        application=application, user=staff.user, password=password, role_label=role.name, request=request
+    )
+    _mark_accepted(
+        application,
+        actor=actor,
+        after={"created_staff": str(staff.id), "role": role.name, "reactivated": True},
+        applying_for_role=role,
+    )
+    return staff
+
+
+@transaction.atomic
+def accept_staff_application(application, *, actor, request=None, staff_number=None, role_id=None):
+    """`role_id` is the role the admin chose in the Accept dialog (applicants no longer pick one). It is
+    stored on the application (applying_for_role) so the decision stays visible in Application history."""
+    from apps.staff.models import Staff
+
+    if application.status == Application.Status.ACCEPTED:
+        raise ApplicationAcceptError("This application has already been accepted.")
+    role = _resolve_role(application, role_id)
     staff_number = _clean_number(staff_number, "staff number")
+    if application.created_staff_id:
+        return _reaccept_staff(application, actor=actor, request=request, staff_number=staff_number, role=role)
     taken = Staff.unscoped_objects.filter(school=application.school, staff_id__iexact=staff_number).select_related("user").first()
     if taken is not None:
         raise ApplicationAcceptError(f'Staff number "{staff_number}" already belongs to {taken.user.full_name}.')
@@ -223,7 +398,7 @@ def accept_staff_application(application, *, actor, request=None, staff_number=N
             f'An account with the email "{application.email}" already exists.'
         ) from exc
 
-    assign_role(user=user, role=application.applying_for_role, assigned_by=actor)
+    assign_role(user=user, role=role, assigned_by=actor)
     staff = Staff.objects.create(
         school=application.school,
         user=user,
@@ -237,28 +412,23 @@ def accept_staff_application(application, *, actor, request=None, staff_number=N
         application=application,
         user=user,
         password=password,
-        role_label=application.applying_for_role.name,
+        role_label=role.name,
         request=request,
     )
 
-    application.status = Application.Status.ACCEPTED
-    application.reviewed_by = actor
-    application.decided_at = timezone.now()
-    application.created_staff = staff
-    application.save(update_fields=["status", "reviewed_by", "decided_at", "created_staff"])
-    log_action(
-        action="admissions.application_accepted",
+    _mark_accepted(
+        application,
         actor=actor,
-        school=application.school,
-        entity_type="Application",
-        entity_id=str(application.id),
-        after={"created_staff": str(staff.id)},
+        after={"created_staff": str(staff.id), "role": role.name},
+        created_staff=staff,
+        applying_for_role=role,
     )
     return staff
 
 
-def accept_application(application, *, actor, request=None, number=None):
-    """`number` is the admission number (student) or staff number (staff) the admin entered."""
+def accept_application(application, *, actor, request=None, number=None, role_id=None):
+    """`number` is the admission number (student) or staff number (staff) the admin entered; `role_id`
+    is the role chosen for a staff applicant."""
     if application.kind == Application.Kind.STUDENT:
         return accept_student_application(application, actor=actor, request=request, admission_number=number)
-    return accept_staff_application(application, actor=actor, request=request, staff_number=number)
+    return accept_staff_application(application, actor=actor, request=request, staff_number=number, role_id=role_id)

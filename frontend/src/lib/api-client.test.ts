@@ -97,3 +97,29 @@ describe("token refresh", () => {
     expect(error.status).toBe(401);
   });
 });
+
+describe("ApiError full messages", () => {
+  it("spells out every field problem when the server only sent a generic headline", () => {
+    const err = new ApiError({
+      success: false,
+      message: "Validation failed.",
+      code: "VALIDATION_ERROR",
+      errors: [
+        { field: "date_of_birth", message: "Enter a valid date." },
+        { field: "entries[0].section", message: "This field is required" },
+        { field: null, message: "This record already exists." },
+      ],
+    });
+    expect(err.message).toBe(
+      "Date of birth: Enter a valid date. Entries 1 › Section: This field is required. This record already exists.",
+    );
+  });
+
+  it("quotes the server's reference for unexpected failures", () => {
+    const err = new ApiError(
+      { success: false, message: "An unexpected error occurred.", code: "INTERNAL_ERROR", errors: [], requestId: "abc123" },
+      500,
+    );
+    expect(err.message).toContain("Reference: abc123");
+  });
+});

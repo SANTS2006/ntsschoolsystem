@@ -54,7 +54,11 @@ export interface Application {
   updated_at: string;
 }
 
+/** "open" = still being considered (the Applications table); "history" = accepted or rejected. */
+export type ApplicationStage = "open" | "history";
+
 export interface ApplicationListParams {
+  stage?: ApplicationStage;
   kind?: ApplicationKind;
   status?: ApplicationStatus;
   search?: string;
@@ -79,6 +83,12 @@ export interface BulkAcceptSkip {
 export interface BulkAcceptResult {
   accepted: number;
   skipped: BulkAcceptSkip[];
+}
+
+/** Shortlist / invite / reject: how many changed, and who was left alone (e.g. already decided) and why. */
+export interface BulkActionResult {
+  updated: number;
+  skipped?: BulkAcceptSkip[];
 }
 
 export interface PublicSchoolClassOption {

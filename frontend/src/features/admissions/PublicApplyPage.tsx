@@ -161,7 +161,7 @@ export function PublicApplyPage() {
           }
           setErrors(fieldErrors);
           setGeneralError(
-            Object.keys(fieldErrors).length > 0 ? "Please fix the highlighted questions." : (err.errors[0]?.message ?? err.message),
+            Object.keys(fieldErrors).length > 0 ? `Please fix the highlighted questions — ${err.message}` : err.message,
           );
           setProgress(null);
         },
@@ -189,17 +189,6 @@ export function PublicApplyPage() {
           <Select {...common} value={value} onChange={(e) => set(field.key, e.target.value)}>
             <option value="">Select a class</option>
             {opts?.classes.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </Select>
-        );
-      case "role":
-        return (
-          <Select {...common} value={value} onChange={(e) => set(field.key, e.target.value)}>
-            <option value="">Select a role</option>
-            {opts?.roles.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
               </option>
@@ -384,7 +373,7 @@ export function PublicApplyPage() {
             {kind === "student" ? "Student application" : "Staff application"}
           </h1>
           <p className="text-sm text-[var(--color-text-muted)]">
-            {kind === "student" ? "Tell us about the applicant and their guardian." : "Tell us about yourself and the role you want."}
+            {kind === "student" ? "Tell us about the applicant and their guardian." : "Tell us about yourself, your qualifications and experience."}
             {" "}Fields marked <span className="text-[var(--color-danger)]">*</span> are required.
           </p>
         </div>

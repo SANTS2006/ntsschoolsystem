@@ -30,6 +30,7 @@ _ACTION_SUFFIX = {
     "invite_interview": "update",
     "bulk_accept": "update",
     "bulk_reject": "update",
+    "role_options": "update",
 }
 
 
@@ -52,8 +53,8 @@ def _get_active_school(slug):
 
 class PublicApplicationOptionsView(APIView):
     """Public, unauthenticated — the dropdown data a public applicant needs before they can
-    submit: this school's classes (student applicant) and assignable roles (staff applicant,
-    excluding the "student" role — a staff applicant never applies for that one)."""
+    submit: this school's classes (student applicant). Staff applicants no longer choose a role —
+    the admin assigns one when accepting them — so `roles` is always empty (kept for older clients)."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -65,17 +66,11 @@ class PublicApplicationOptionsView(APIView):
             return _error("School not found.", status.HTTP_404_NOT_FOUND)
 
         from apps.academics.models import SchoolClass
-        from apps.authorization.models import Role
 
         classes = SchoolClass.unscoped_objects.filter(school=school).order_by("order", "name")
-        roles = (
-            Role.unscoped_objects.filter(school=school, is_active=True)
-            .exclude(slug="student")
-            .order_by("name")
-        )
         return _ok(
             classes=PublicSchoolClassOptionSerializer(classes, many=True).data,
-            roles=PublicRoleOptionSerializer(roles, many=True).data,
+            roles=[],
             form={kind: form_config.effective_config(school, kind) for kind in ("student", "staff")},
         )
 
@@ -136,13 +131,28 @@ class ApplicationViewSet(TenantScopedModelViewSet):
     }
 
     def get_queryset(self):
-        return (
+        qs = (
             Application.objects.select_related(
                 "applying_for_class", "applying_for_role", "reviewed_by", "created_student", "created_staff"
             )
             .prefetch_related("documents")
             .all()
         )
+        # `stage=open` is the main Applications table (still being considered); `stage=history` is the
+        # Application history page (accepted or rejected). Without it, everything (detail pages, CSV).
+        stage = self.request.query_params.get("stage")
+        if stage == "open":
+            qs = qs.filter(status__in=services.OPEN_STATUSES)
+        elif stage == "history":
+            qs = qs.filter(status__in=services.DECIDED_STATUSES)
+        return qs
+
+    @staticmethod
+    def _summary_message(verb, done, skipped):
+        message = f"{verb} {done} application(s)."
+        if skipped:
+            message += f" {len(skipped)} skipped: " + "; ".join(f"{s['name']} — {s['reason']}" for s in skipped)
+        return message
 
     def get_permissions(self):
         code = f"admissions.{_ACTION_SUFFIX.get(self.action, 'view')}"
@@ -152,17 +162,20 @@ class ApplicationViewSet(TenantScopedModelViewSet):
     def bulk_shortlist(self, request):
         serializer = BulkApplicationIdsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        applications = services.shortlist_applications(
+        applications, skipped = services.shortlist_applications(
             serializer.validated_data["application_ids"], school=get_current_school()
         )
-        return _ok(f"Shortlisted {len(applications)} application(s).", updated=len(applications))
+        return _ok(
+            self._summary_message("Shortlisted", len(applications), skipped),
+            updated=len(applications), skipped=skipped,
+        )
 
     @action(detail=False, methods=["post"], url_path="invite-interview")
     def invite_interview(self, request):
         serializer = InviteInterviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        applications = services.invite_applications_to_interview(
+        applications, skipped = services.invite_applications_to_interview(
             values["application_ids"],
             school=get_current_school(),
             interview_datetime=values["interview_datetime"],
@@ -170,7 +183,10 @@ class ApplicationViewSet(TenantScopedModelViewSet):
             notes=values["interview_notes"],
             request=request,
         )
-        return _ok(f"Invited {len(applications)} applicant(s) to interview.", updated=len(applications))
+        return _ok(
+            self._summary_message("Invited to interview:", len(applications), skipped),
+            updated=len(applications), skipped=skipped,
+        )
 
     @action(detail=False, methods=["post"], url_path="bulk-accept")
     def bulk_accept(self, request):
@@ -178,6 +194,7 @@ class ApplicationViewSet(TenantScopedModelViewSet):
         serializer.is_valid(raise_exception=True)
         school = get_current_school()
         numbers = {str(k): (v or "").strip() for k, v in serializer.validated_data["numbers"].items()}
+        roles = {str(k): v for k, v in serializer.validated_data["roles"].items()}
         applications = Application.objects.filter(
             pk__in=serializer.validated_data["application_ids"], school=school
         )
@@ -190,8 +207,15 @@ class ApplicationViewSet(TenantScopedModelViewSet):
                 skipped.append({"id": str(application.id), "name": application.full_name,
                                 "reason": f'"{number}" is already being given to {used_in_batch[claim]} in this batch.'})
                 continue
+            if application.status == Application.Status.ACCEPTED:
+                skipped.append({"id": str(application.id), "name": application.full_name,
+                                "reason": "Already accepted."})
+                continue
             try:
-                services.accept_application(application, actor=request.user, request=request, number=number)
+                services.accept_application(
+                    application, actor=request.user, request=request, number=number,
+                    role_id=roles.get(str(application.id)),
+                )
                 if number:
                     used_in_batch[claim] = application.full_name
                 accepted.append(str(application.id))
@@ -204,10 +228,27 @@ class ApplicationViewSet(TenantScopedModelViewSet):
         serializer = BulkRejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        applications = services.reject_applications(
-            values["application_ids"], school=get_current_school(), reason=values["reason"], actor=request.user
+        applications, skipped = services.reject_applications(
+            values["application_ids"], school=get_current_school(), reason=values["reason"], actor=request.user,
+            include_accepted=values["include_accepted"],
         )
-        return _ok(f"Rejected {len(applications)} application(s).", updated=len(applications))
+        return _ok(
+            self._summary_message("Rejected", len(applications), skipped),
+            updated=len(applications), skipped=skipped,
+        )
+
+    @action(detail=False, methods=["get"], url_path="role-options")
+    def role_options(self, request):
+        """The roles a staff applicant can be taken on as — offered in the Accept dialog, where the admin
+        (not the applicant) decides the role."""
+        from apps.authorization.models import Role
+
+        roles = (
+            Role.objects.filter(school=get_current_school(), is_active=True)
+            .exclude(slug="student")
+            .order_by("name")
+        )
+        return _ok(roles=PublicRoleOptionSerializer(roles, many=True).data)
 
 
 class ApplicationFormConfigView(TenantScopedAPIView):

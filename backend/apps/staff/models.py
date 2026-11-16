@@ -23,6 +23,10 @@ class Staff(TenantScopedModel, TimeStampedModel):
     )
     emergency_contact_name = models.CharField(max_length=150, blank=True)
     emergency_contact_phone = models.CharField(max_length=32, blank=True)
+    # False only for a staff record created on someone's behalf with just the basics — the school
+    # administrator entered when the platform registered the school. After their first sign-in (and
+    # password change) they are asked to complete the rest themselves; see StaffViewSet.my_profile.
+    profile_completed = models.BooleanField(default=True)
 
     class Meta:
         db_table = "staff"

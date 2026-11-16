@@ -8,6 +8,8 @@ import type {
   FormConfigResponse,
   ApplicationListParams,
   BulkAcceptResult,
+  BulkActionResult,
+  PublicRoleOption,
   InviteInterviewPayload,
   PublicApplicationOptions,
   PublicApplicationPayload,
@@ -27,8 +29,8 @@ export async function deleteApplication(id: string): Promise<void> {
   await apiClient.delete(`/admissions/applications/${id}/`);
 }
 
-export async function bulkShortlistApplications(applicationIds: string[]): Promise<{ updated: number }> {
-  const { data } = await apiClient.post<{ updated: number }>("/admissions/applications/bulk-shortlist/", {
+export async function bulkShortlistApplications(applicationIds: string[]): Promise<BulkActionResult> {
+  const { data } = await apiClient.post<BulkActionResult>("/admissions/applications/bulk-shortlist/", {
     application_ids: applicationIds,
   });
   return data;
@@ -36,35 +38,48 @@ export async function bulkShortlistApplications(applicationIds: string[]): Promi
 
 export async function inviteApplicationsToInterview(
   payload: InviteInterviewPayload,
-): Promise<{ updated: number }> {
-  const { data } = await apiClient.post<{ updated: number }>(
+): Promise<BulkActionResult> {
+  const { data } = await apiClient.post<BulkActionResult>(
     "/admissions/applications/invite-interview/",
     payload,
   );
   return data;
 }
 
-/** `numbers` maps application id -> the admission number (student) or staff number (staff) entered. */
+/** `numbers` maps application id -> the admission number (student) or staff number (staff) entered;
+ * `roles` maps a staff applicant's id -> the role the admin is taking them on as. */
 export async function bulkAcceptApplications(
   applicationIds: string[],
   numbers: Record<string, string>,
+  roles: Record<string, string> = {},
 ): Promise<BulkAcceptResult> {
   const { data } = await apiClient.post<BulkAcceptResult>("/admissions/applications/bulk-accept/", {
     application_ids: applicationIds,
     numbers,
+    roles,
   });
   return data;
 }
 
+/** `includeAccepted` is only sent from Application history: it lets an accepted application be changed to
+ * rejected (its student/staff record is deactivated). */
 export async function bulkRejectApplications(
   applicationIds: string[],
   reason?: string,
-): Promise<{ updated: number }> {
-  const { data } = await apiClient.post<{ updated: number }>("/admissions/applications/bulk-reject/", {
+  includeAccepted = false,
+): Promise<BulkActionResult> {
+  const { data } = await apiClient.post<BulkActionResult>("/admissions/applications/bulk-reject/", {
     application_ids: applicationIds,
     reason,
+    include_accepted: includeAccepted,
   });
   return data;
+}
+
+/** The roles a staff applicant can be given when accepted. */
+export async function fetchAcceptRoleOptions(): Promise<PublicRoleOption[]> {
+  const { data } = await apiClient.get<{ roles: PublicRoleOption[] }>("/admissions/applications/role-options/");
+  return data.roles;
 }
 
 export async function fetchPublicApplicationOptions(schoolSlug: string): Promise<PublicApplicationOptions> {

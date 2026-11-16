@@ -7,6 +7,7 @@ import {
   bulkRejectApplications,
   bulkShortlistApplications,
   deleteApplication,
+  fetchAcceptRoleOptions,
   fetchApplications,
   fetchFormConfig,
   fetchPublicApplicationOptions,
@@ -19,6 +20,8 @@ import type {
   Application,
   ApplicationListParams,
   BulkAcceptResult,
+  BulkActionResult,
+  PublicRoleOption,
   FormConfig,
   FormConfigPayload,
   FormConfigResponse,
@@ -64,7 +67,7 @@ export function useDeleteApplication() {
 
 export function useBulkShortlistApplications() {
   const queryClient = useQueryClient();
-  return useMutation<{ updated: number }, ApiError, string[]>({
+  return useMutation<BulkActionResult, ApiError, string[]>({
     mutationFn: bulkShortlistApplications,
     onSuccess: () => invalidateApplications(queryClient),
   });
@@ -72,7 +75,7 @@ export function useBulkShortlistApplications() {
 
 export function useInviteApplicationsToInterview() {
   const queryClient = useQueryClient();
-  return useMutation<{ updated: number }, ApiError, InviteInterviewPayload>({
+  return useMutation<BulkActionResult, ApiError, InviteInterviewPayload>({
     mutationFn: inviteApplicationsToInterview,
     onSuccess: () => invalidateApplications(queryClient),
   });
@@ -80,18 +83,41 @@ export function useInviteApplicationsToInterview() {
 
 export function useBulkAcceptApplications() {
   const queryClient = useQueryClient();
-  return useMutation<BulkAcceptResult, ApiError, { applicationIds: string[]; numbers: Record<string, string> }>({
-    mutationFn: ({ applicationIds, numbers }) => bulkAcceptApplications(applicationIds, numbers),
+  return useMutation<
+    BulkAcceptResult,
+    ApiError,
+    { applicationIds: string[]; numbers: Record<string, string>; roles?: Record<string, string> }
+  >({
+    mutationFn: ({ applicationIds, numbers, roles }) => bulkAcceptApplications(applicationIds, numbers, roles),
     onSuccess: () => invalidateApplications(queryClient),
   });
 }
 
 export function useBulkRejectApplications() {
   const queryClient = useQueryClient();
-  return useMutation<{ updated: number }, ApiError, { applicationIds: string[]; reason?: string }>({
-    mutationFn: ({ applicationIds, reason }) => bulkRejectApplications(applicationIds, reason),
+  return useMutation<
+    BulkActionResult,
+    ApiError,
+    { applicationIds: string[]; reason?: string; includeAccepted?: boolean }
+  >({
+    mutationFn: ({ applicationIds, reason, includeAccepted }) =>
+      bulkRejectApplications(applicationIds, reason, includeAccepted),
     onSuccess: () => invalidateApplications(queryClient),
   });
+}
+
+export function useAcceptRoleOptions(enabled: boolean) {
+  return useQuery<PublicRoleOption[], ApiError>({
+    queryKey: ["admissions", "accept-role-options"],
+    queryFn: fetchAcceptRoleOptions,
+    enabled,
+  });
+}
+
+/** One line naming who was left alone by a bulk action and why — shown in the toast. */
+export function describeSkipped(skipped: BulkActionResult["skipped"]): string | undefined {
+  if (!skipped || skipped.length === 0) return undefined;
+  return `${skipped.length} skipped: ${skipped.map((s) => `${s.name} — ${s.reason}`).join("; ")}`;
 }
 
 export function usePublicApplicationOptions(schoolSlug: string | undefined) {

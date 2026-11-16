@@ -54,7 +54,7 @@ function MaintenanceForm({ current }: { current: Maintenance }) {
             title: enabled ? "Maintenance mode is on" : "Maintenance mode is off",
             description: emailing ? "Everyone is being emailed about it." : undefined,
           }),
-        onError: (err: ApiError) => setError(err.errors[0]?.message ?? err.message),
+        onError: (err: ApiError) => setError(err.message),
       },
     );
   };

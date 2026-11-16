@@ -84,3 +84,44 @@ export async function setStaffRoles(id: string, roleIds: string[]): Promise<Staf
   const { data } = await apiClient.post<{ staff: Staff }>(`/staff/${id}/roles/`, { role_ids: roleIds });
   return data.staff;
 }
+
+/** The signed-in person's own staff record — the school administrator's first-sign-in profile form. */
+export interface MyStaffProfile {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  photo: string | null;
+  staff_id: string;
+  department: string | null;
+  department_name: string | null;
+  job_title: string;
+  qualification: string;
+  hire_date: string | null;
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
+  profile_completed: boolean;
+}
+
+export type MyStaffProfilePayload = Omit<
+  MyStaffProfile,
+  "id" | "email" | "photo" | "department_name" | "profile_completed" | "department" | "hire_date"
+> & { department: string; hire_date: string; photo?: File | null };
+
+export async function getMyStaffProfile(): Promise<MyStaffProfile> {
+  const { data } = await apiClient.get<MyStaffProfile>("/staff/my-profile/");
+  return data;
+}
+
+export async function saveMyStaffProfile(values: MyStaffProfilePayload): Promise<MyStaffProfile> {
+  const formData = new FormData();
+  const { photo, ...fields } = values;
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === "department" && !value) continue; // optional — leave unset
+    formData.append(key, value ?? "");
+  }
+  if (photo) formData.append("photo_upload", photo);
+  const { data } = await apiClient.put<MyStaffProfile>("/staff/my-profile/", formData);
+  return data;
+}

@@ -120,6 +120,15 @@ export class ErrorBoundary extends Component<Props, State> {
               : "The page hit an unexpected problem. You can try again, or carry on from another page."}
           </p>
         </div>
+        {!stale && (error.message || error.name) && (
+          <details className="w-full max-w-xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-left text-sm">
+            <summary className="cursor-pointer font-medium text-[var(--color-text)]">Error details</summary>
+            <p className="mt-2 break-words font-mono text-xs text-[var(--color-danger)]">
+              {error.name}: {error.message || String(error)}
+            </p>
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">Page: {window.location.pathname}</p>
+          </details>
+        )}
         <RecoveryButtons stale={stale} onRetry={this.retry} />
       </div>
     );

@@ -46,6 +46,9 @@ export interface CurrentUser {
   two_factor_enabled: boolean;
   two_factor_required: boolean;
   must_change_password: boolean;
+  /** A staff record was created for this person with only the basics (the school administrator entered
+   * when the school was registered) — they must complete it before using the app. */
+  staff_profile_required?: boolean;
 }
 
 export interface UpdateProfilePayload {

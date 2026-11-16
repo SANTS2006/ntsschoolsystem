@@ -32,6 +32,52 @@ def _error_code_for(exc):
     return "ERROR"
 
 
+def _humanize(field):
+    """`date_of_birth` -> "Date of birth"; `items[2].quantity` -> "Items 3 › Quantity"."""
+    parts = []
+    for part in str(field).split("."):
+        name, _, index = part.partition("[")
+        label = name.replace("_", " ").strip().capitalize() or "Item"
+        number = index.rstrip("]")
+        if number.isdigit():
+            label = f"{label} {int(number) + 1}"
+        parts.append(label)
+    return " › ".join(p for p in parts if p)
+
+
+def _flatten_errors(detail, prefix=None):
+    """Turns DRF's nested error structure ({field: [msg]}, {field: {sub: [msg]}}, [{...}, {...}]) into a
+    flat list of {"field": dotted.path, "message": str}, so nothing nested ends up as a raw dict repr."""
+    out = []
+    if isinstance(detail, dict):
+        for key, value in detail.items():
+            field = None if key in ("non_field_errors", "detail") else key
+            path = ".".join(p for p in (prefix, field) if p) or None
+            out.extend(_flatten_errors(value, path))
+    elif isinstance(detail, list):
+        if all(not isinstance(v, (dict, list)) for v in detail):
+            out.extend({"field": prefix, "message": str(v)} for v in detail)
+        else:
+            for index, value in enumerate(detail):
+                if not value:
+                    continue
+                path = f"{prefix}[{index}]" if prefix else f"[{index}]"
+                out.extend(_flatten_errors(value, path))
+    elif detail not in (None, ""):
+        out.append({"field": prefix, "message": str(detail)})
+    return out
+
+
+def _summarize(errors):
+    """One readable sentence listing every problem and the field it belongs to — what a toast or banner
+    shows, so the person can tell exactly what to fix without opening developer tools."""
+    lines = []
+    for error in errors:
+        field = error["field"]
+        lines.append(f"{_humanize(field)}: {error['message']}" if field else error["message"])
+    return " ".join(line if line.endswith((".", "!", "?")) else f"{line}." for line in lines)
+
+
 def custom_exception_handler(exc, context):
     """
     Normalizes every DRF error response to:
@@ -52,7 +98,10 @@ def custom_exception_handler(exc, context):
         return Response(
             {
                 "success": False,
-                "message": "An unexpected error occurred. Please try again.",
+                "message": (
+                    f"An unexpected error occurred on the server ({type(exc).__name__}). "
+                    f"Please try again; if it keeps happening, report reference {get_request_id() or 'n/a'}."
+                ),
                 "code": "INTERNAL_ERROR",
                 "errors": [],
                 "requestId": get_request_id(),
@@ -62,17 +111,11 @@ def custom_exception_handler(exc, context):
 
     detail = response.data
     errors = []
-    if isinstance(detail, dict):
-        message = detail.get("detail")
-        if message is None:
-            for field, value in detail.items():
-                values = value if isinstance(value, list) else [value]
-                for v in values:
-                    errors.append({"field": field, "message": str(v)})
-            message = "Validation failed." if errors else "Request failed."
-    elif isinstance(detail, list):
-        message = "Request failed."
-        errors = [{"field": None, "message": str(v)} for v in detail]
+    if isinstance(detail, dict) and "detail" in detail and len(detail) == 1:
+        message = str(detail["detail"])
+    elif isinstance(detail, (dict, list)):
+        errors = _flatten_errors(detail)
+        message = _summarize(errors) if errors else "Request failed."
     else:
         message = str(detail)
 

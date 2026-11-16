@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, Search, Trash2, UserCheck, UserX, Users } from "lucide-react";
+import { ClipboardList, History, ListChecks, Search, Trash2, UserCheck, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -36,6 +36,7 @@ import { InterviewInviteModal } from "./InterviewInviteModal";
 import { applicationStatusLabel, applicationStatusTone } from "./statusTone";
 import type { ApplicationKind, ApplicationStatus } from "./types";
 import {
+  describeSkipped,
   useApplicationList,
   useBulkRejectApplications,
   useBulkShortlistApplications,
@@ -48,13 +49,9 @@ const KIND_OPTIONS: { value: ApplicationKind | ""; label: string }[] = [
   { value: "student", label: "Student" },
   { value: "staff", label: "Staff" },
 ];
-const STATUS_OPTIONS: ApplicationStatus[] = [
-  "submitted",
-  "shortlisted",
-  "interview_scheduled",
-  "accepted",
-  "rejected",
-];
+// Accepted and rejected applications live on the Application history page, where the decision can
+// be changed; this table only holds applications still being considered.
+const STATUS_OPTIONS: ApplicationStatus[] = ["submitted", "shortlisted", "interview_scheduled"];
 
 export function ApplicationsListPage() {
   const navigate = useNavigate();
@@ -75,6 +72,7 @@ export function ApplicationsListPage() {
   const [rejectReason, setRejectReason] = useState("");
 
   const filterParams = {
+    stage: "open" as const,
     search: debouncedSearch || undefined,
     kind: kind || undefined,
     status: statusFilter || undefined,
@@ -123,8 +121,8 @@ export function ApplicationsListPage() {
     });
     if (!ok) return;
     bulkShortlist.mutate(selectedIds, {
-      onSuccess: ({ updated }) => {
-        showToast({ title: `Shortlisted ${updated} applicant(s)` });
+      onSuccess: ({ updated, skipped }) => {
+        showToast({ title: `Shortlisted ${updated} applicant(s)`, description: describeSkipped(skipped) });
         setSelectedIds([]);
       },
       onError: (err) => showToast({ title: "Could not shortlist", description: err.message, tone: "danger" }),
@@ -135,8 +133,8 @@ export function ApplicationsListPage() {
     bulkReject.mutate(
       { applicationIds: selectedIds, reason: rejectReason },
       {
-        onSuccess: ({ updated }) => {
-          showToast({ title: `Rejected ${updated} applicant(s)` });
+        onSuccess: ({ updated, skipped }) => {
+          showToast({ title: `Rejected ${updated} applicant(s)`, description: describeSkipped(skipped) });
           setSelectedIds([]);
           setRejectModalOpen(false);
           setRejectReason("");
@@ -161,22 +159,28 @@ export function ApplicationsListPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold text-[var(--color-text)]">Applications</h1>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Review student and staff applications submitted through the public application form.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-[var(--color-text)]">Applications</h1>
+          <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+            Review student and staff applications still being considered. Accepted and rejected applications
+            move to Application history.
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => navigate("/admissions/history")}>
+          <History className="size-4" aria-hidden="true" />
+          Application history
+        </Button>
       </div>
 
       {stats && (
         <ScrollReveal>
           <StatRow
             items={[
-              { key: "total", label: "Total", value: stats.total as number, icon: Users },
+              { key: "total", label: "Open", value: stats.total as number, icon: Users },
               { key: "submitted", label: "New", value: stats.submitted as number, icon: ClipboardList },
+              { key: "shortlisted", label: "Shortlisted", value: stats.shortlisted as number, icon: ListChecks },
               { key: "interview_scheduled", label: "Interviewing", value: stats.interview_scheduled as number, tone: "warning", icon: UserCheck },
-              { key: "accepted", label: "Accepted", value: stats.accepted as number, tone: "success", icon: CheckCircle2 },
-              { key: "rejected", label: "Rejected", value: stats.rejected as number, tone: "danger", icon: UserX },
             ]}
           />
         </ScrollReveal>
