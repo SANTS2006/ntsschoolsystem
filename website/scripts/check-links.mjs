@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const routes = new Set(JSON.parse(readFileSync(path.join(dist, "routes.json"), "utf8")));
-const appPaths = new Set(["/find-school", "/login"]);
+const appPaths = new Set([]);
 
 const pages = [];
 const walk = (dir) => {

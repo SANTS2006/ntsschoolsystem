@@ -43,7 +43,7 @@ describe("every prerendered page", () => {
 
   it("links only to pages that exist", () => {
     const known = new Set(ROUTE_PATHS);
-    const external = ["/find-school", "/login", "/nts-logo-small.png"];
+    const external = ["/nts-logo-small.png"];
     for (const { path, html } of pages) {
       for (const [, href] of html.matchAll(/href="(\/[^"#?]*)/g)) {
         const clean = href.length > 1 ? href.replace(/\/$/, "") : href;

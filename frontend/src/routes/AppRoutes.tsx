@@ -5,7 +5,7 @@ import { FormModal } from "@/components/FormModal";
 
 import { FullPageSpinner } from "@/components/ui/Spinner";
 import { lazyRetry } from "@/lib/lazyRetry";
-import { useSchoolSlug } from "@/lib/schoolSlug";
+import { PLATFORM_LOGIN_PATH, useSchoolSlug } from "@/lib/schoolSlug";
 
 import { CategoriesListPage as DocumentCategoriesListPage } from "@/features/documents/CategoriesListPage";
 import { CategoryFormPage as DocumentCategoryFormPage } from "@/features/documents/CategoryFormPage";
@@ -94,7 +94,6 @@ const ForgotPasswordPage = lazyRetry(() => import("@/features/auth/ForgotPasswor
 const AcceptInvitationPage = lazyRetry(() => import("@/features/auth/AcceptInvitationPage").then((m) => ({ default: m.AcceptInvitationPage })));
 const VerifyEmailPage = lazyRetry(() => import("@/features/auth/VerifyEmailPage").then((m) => ({ default: m.VerifyEmailPage })));
 const LegacySchoolLoginRedirect = lazyRetry(() => import("@/features/auth/LegacySchoolLoginRedirect").then((m) => ({ default: m.LegacySchoolLoginRedirect })));
-const FindSchoolPage = lazyRetry(() => import("@/features/auth/FindSchoolPage").then((m) => ({ default: m.FindSchoolPage })));
 const EnquiriesPage = lazyRetry(() => import("@/features/enquiries/EnquiriesPage").then((m) => ({ default: m.EnquiriesPage })));
 const MaintenancePage = lazyRetry(() => import("@/features/maintenance/MaintenancePage").then((m) => ({ default: m.MaintenancePage })));
 const ExamTimetablePage = lazyRetry(() => import("@/features/examinations/ExamTimetablePage").then((m) => ({ default: m.ExamTimetablePage })));
@@ -296,9 +295,11 @@ export function AppRoutes() {
     <Suspense fallback={<FullPageSpinner />}>
     <Routes>
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={slug ? <BrandedLoginPage /> : <LoginPage />} />
+        {/* A school's own sign-in. Outside a school "/login" is nothing (it goes back to the website): platform
+            administrators sign in at PLATFORM_LOGIN_PATH, which nothing links to. */}
+        <Route path="/login" element={slug ? <BrandedLoginPage /> : <LegacySchoolLoginRedirect />} />
         {!slug && <Route path="/login/:slug" element={<LegacySchoolLoginRedirect />} />}
-        {!slug && <Route path="/find-school" element={<FindSchoolPage />} />}
+        {!slug && <Route path={PLATFORM_LOGIN_PATH} element={<LoginPage />} />}
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/two-factor" element={<TwoFactorPage />} />

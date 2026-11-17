@@ -6,6 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
 import type { ApiError } from "@/lib/api-client";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { confirmEmailVerification } from "./api";
 import { AuthCard } from "./components/AuthCard";
@@ -32,7 +33,7 @@ export function VerifyEmailPage() {
       subtitle="NTS School System"
       title="Verify your email"
       footer={
-        <Link to="/login" className="mt-5 inline-flex text-sm font-medium text-[var(--color-primary)]">
+        <Link to={signInPath()} className="mt-5 inline-flex text-sm font-medium text-[var(--color-primary)]">
           Go to sign in
         </Link>
       }

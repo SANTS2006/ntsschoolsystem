@@ -12,7 +12,7 @@ export const RESERVED_PATHS = new Set([
   "live-sessions", "login", "logout", "media", "medical", "meetings", "notifications", "parents",
   "permissions", "platform", "procurement", "quizzes", "records", "reports", "reset-password", "roles",
   "salary", "settings", "static", "staff", "students", "subjects", "timetable", "transcript", "transport",
-  "two-factor", "verify-card", "verify-email", "accept-invitation", "find-school", "sw.js", "manifest.webmanifest",
+  "two-factor", "verify-card", "verify-email", "accept-invitation", "find-school", "platform-admin", "sw.js", "manifest.webmanifest",
   "favicon.ico", "robots.txt", "my-attendance", "my-discipline", "my-documents", "my-graduation-status",
   "my-id-card", "my-lessons", "my-live-sessions", "my-medical", "my-meetings", "my-quizzes", "my-results",
   "my-staff-attendance", "my-fees", "my-salary", "my-subjects", "my-timetable", "my-transport", "health", "www", "app", "nts",
@@ -23,6 +23,23 @@ export function schoolSlugFromPath(pathname: string): string | null {
   const first = pathname.split("/").filter(Boolean)[0];
   if (!first || RESERVED_PATHS.has(first.toLowerCase())) return null;
   return first;
+}
+
+/** The platform administrators' sign-in page. Deliberately not "/login": nothing links to it (the public website
+ * opens it only through a hidden gesture), and a plain "/login" without a school leads back to the website. */
+export const PLATFORM_LOGIN_PATH = "/platform-admin/login";
+
+/** Where "sign in" is for whoever is on this page: their school's own sign-in page (router-relative "/login" under
+ * the school's address) or, outside any school, the platform administrators' one. */
+export function signInPath(): string {
+  return schoolSlugFromPath(window.location.pathname) ? "/login" : PLATFORM_LOGIN_PATH;
+}
+
+/** Sends a visitor who isn't signed in, outside any school and the platform console, to the public website. The
+ * website is served at "/" by the production server; the local dev server has no website (its "/" is this app), so
+ * there it goes to the platform sign-in instead of reloading in a loop. */
+export function leaveToWebsite(): void {
+  goTo(import.meta.env.DEV ? PLATFORM_LOGIN_PATH : "/", { replace: true });
 }
 
 /** The school this page is being viewed under (null for the platform console and generic pages). */

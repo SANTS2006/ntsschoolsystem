@@ -93,12 +93,3 @@ class SchoolBrandingSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ["name", "slug", "logo", "logo_url", "primary_color", "secondary_color"]
-
-
-class SchoolSearchResultSerializer(serializers.ModelSerializer):
-    """Same narrow-fields discipline as SchoolBrandingSerializer, for the "find your school"
-    search on the generic login page."""
-
-    class Meta:
-        model = School
-        fields = ["name", "slug", "logo", "logo_url"]

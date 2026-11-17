@@ -8,6 +8,7 @@ import { BackArrowIcon } from "@/components/ui/BackArrowIcon";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import type { ApiError } from "@/lib/api-client";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { requestPasswordReset } from "./api";
 import { AuthCard } from "./components/AuthCard";
@@ -36,7 +37,7 @@ export function ForgotPasswordPage() {
       title="Reset your password"
       footer={
         <Link
-          to="/login"
+          to={signInPath()}
           className="back-button"
         >
           <BackArrowIcon className="size-4" />

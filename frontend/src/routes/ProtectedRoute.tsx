@@ -7,7 +7,7 @@ import { useCurrentUser, useHeartbeat } from "@/features/auth/useAuth";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { LiveUpdates } from "@/features/notifications/LiveUpdates";
 import { useIdleLogout } from "@/hooks/useIdleLogout";
-import { goTo, schoolPath, useSchoolSlug } from "@/lib/schoolSlug";
+import { PLATFORM_LOGIN_PATH, goTo, leaveToWebsite, schoolPath, useSchoolSlug } from "@/lib/schoolSlug";
 
 /** Shown only when the app cannot even find out who is signed in. It keeps trying by itself (the server may be waking up
  * or the connection slow), so the person usually never has to press anything. */
@@ -42,7 +42,7 @@ export function ProtectedRoute() {
   const misplaced = !!ownSlug && ownSlug !== slug;
   useEffect(() => {
     if (!ownSlug || !misplaced) return;
-    const here = location.pathname === "/" || location.pathname === "/login" ? "/dashboard" : location.pathname;
+    const here = ["/", "/login", PLATFORM_LOGIN_PATH].includes(location.pathname) ? "/dashboard" : location.pathname;
     goTo(`${schoolPath(ownSlug, here)}${location.search}`, { replace: true });
   }, [misplaced, ownSlug, location.pathname, location.search]);
 
@@ -75,7 +75,14 @@ export function ProtectedRoute() {
   }
 
   if (sessionProblem || !user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    if (slug) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // Outside a school only the platform console needs a sign-in; anywhere else goes back to the public website,
+    // so the platform administrators' sign-in page is never handed to a stray visitor.
+    if (location.pathname.startsWith("/platform")) {
+      return <Navigate to={PLATFORM_LOGIN_PATH} replace state={{ from: location.pathname }} />;
+    }
+    leaveToWebsite();
+    return <FullPageSpinner />;
   }
 
   if (user.must_change_password && location.pathname !== "/change-password") {

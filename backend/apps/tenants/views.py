@@ -15,7 +15,6 @@ from .serializers import (
     SchoolAdminSerializer,
     SchoolBrandingSerializer,
     SchoolCreateSerializer,
-    SchoolSearchResultSerializer,
     SchoolSelfSerializer,
     SuspendSchoolSerializer,
 )
@@ -172,20 +171,3 @@ class SchoolBrandingLookupView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return _ok(school=SchoolBrandingSerializer(school).data)
-
-
-class SchoolSearchView(APIView):
-    """Public, unauthenticated "find your school" search for the generic /login page — same
-    narrow-fields discipline as SchoolBrandingLookupView. A plain top-N search, not full DRF
-    pagination, since this is a lightweight typeahead, not a list page."""
-
-    authentication_classes = []
-    permission_classes = [AllowAny]
-    throttle_scope = "school_branding"
-
-    def get(self, request):
-        query = request.query_params.get("q", "").strip()
-        if not query:
-            return _ok(schools=[])
-        schools = School.objects.filter(name__icontains=query, status=School.Status.ACTIVE).order_by("name")[:10]
-        return _ok(schools=SchoolSearchResultSerializer(schools, many=True).data)

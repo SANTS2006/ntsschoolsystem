@@ -1,6 +1,6 @@
 from django.utils.html import escape
 
-from apps.common.email import email_button, school_link, send_email
+from apps.common.email import PLATFORM_LOGIN_PATH, email_button, school_link, send_email
 
 
 def _send(user, subject: str, body: str) -> bool:
@@ -33,7 +33,8 @@ def send_account_created_email(*, user, password: str, role_label: str, request=
     isn't disclosing a secret. The account is flagged `must_change_password`, so this password
     only ever works for the first sign-in.
     """
-    url = school_link(user.school, "/login", request)
+    # A platform administrator has no school: their sign-in page is the (unlinked) platform one, not "/login".
+    url = school_link(user.school, "/login" if user.school else PLATFORM_LOGIN_PATH, request)
     school_bit = f" at <strong>{escape(user.school.name)}</strong>" if user.school else ""
     body = f"""
         <p>Hi {escape(user.first_name)},</p>

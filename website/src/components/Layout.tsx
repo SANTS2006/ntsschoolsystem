@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { FOOTER_GROUPS, NAV, SITE } from "@/site";
@@ -59,8 +59,32 @@ function FeaturesMenu({ item }: { item: Extract<(typeof NAV)[number], { children
   );
 }
 
+/** Clicks on the header bar that land on empty space (not a link, button or menu) — five within a few seconds opens the
+ * platform administrators' sign-in page, which the site deliberately doesn't link to. */
+const SECRET_CLICKS = 5;
+const SECRET_WINDOW_MS = 3000;
+
+function useHiddenAdminEntry() {
+  const clicks = useRef<number[]>([]);
+  return (event: ReactMouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("a, button, input, select, textarea, label, [role='button'], .menu")) {
+      clicks.current = [];
+      return;
+    }
+    const now = Date.now();
+    clicks.current = [...clicks.current.filter((t) => now - t < SECRET_WINDOW_MS), now];
+    if (clicks.current.length >= SECRET_CLICKS) {
+      clicks.current = [];
+      // A full page load: the sign-in page belongs to the application, not this website's router.
+      window.location.assign("/platform-admin/login");
+    }
+  };
+}
+
 function Header() {
   const [open, setOpen] = useState(false);
+  const onHeaderClick = useHiddenAdminEntry();
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -71,7 +95,7 @@ function Header() {
   }, [open]);
 
   return (
-    <header className="site-header">
+    <header className="site-header" onClick={onHeaderClick}>
       <div className="container header-inner">
         <BrandMark />
         <nav className="nav" aria-label="Main">
@@ -90,9 +114,6 @@ function Header() {
           </ul>
         </nav>
         <div className="header-cta">
-          <a className="btn btn-ghost" href={SITE.appFindSchool}>
-            Sign in
-          </a>
           <Link className="btn btn-primary" to="/request-demo">
             Request a demo
           </Link>
@@ -130,9 +151,6 @@ function Header() {
               <Link className="btn btn-primary" to="/request-demo">
                 Request a demo
               </Link>
-              <a className="btn btn-ghost" href={SITE.appFindSchool}>
-                Sign in
-              </a>
             </div>
           </div>
         </nav>

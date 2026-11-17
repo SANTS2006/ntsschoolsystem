@@ -25,6 +25,11 @@ def frontend_base_url(request=None) -> str:
     return settings.FRONTEND_URL
 
 
+# The platform administrators' sign-in page (kept in step with PLATFORM_LOGIN_PATH in frontend/src/lib/schoolSlug.ts).
+# Deliberately not "/login" and not linked from the public website.
+PLATFORM_LOGIN_PATH = "/platform-admin/login"
+
+
 def school_link(school, path: str, request=None) -> str:
     """A link into one school's own part of the app: `<origin>/<school slug><path>`. Every link emailed to
     a school's users goes through this, so it lands on that school's pages (and branded login) rather than

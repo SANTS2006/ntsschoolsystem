@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import type { ApiError } from "@/lib/api-client";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { acceptInvitation } from "./api";
 import { AuthCard } from "./components/AuthCard";
@@ -46,7 +47,7 @@ export function AcceptInvitationPage() {
       subtitle="NTS School System"
       title="Set your password"
       footer={
-        <Link to="/login" className="mt-5 inline-flex text-sm font-medium text-[var(--color-primary)]">
+        <Link to={signInPath()} className="mt-5 inline-flex text-sm font-medium text-[var(--color-primary)]">
           Go to sign in
         </Link>
       }

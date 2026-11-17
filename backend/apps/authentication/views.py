@@ -104,7 +104,7 @@ def _wrong_sign_in_page(candidate, school_slug: str):
         )
     school = School.objects.filter(slug=slug).first()
     if school is None:
-        return ("We couldn't find that school. Check the address, or use “Find your school”.", "SCHOOL_NOT_FOUND")
+        return ("We couldn't find that school. Check the sign-in address with your school.", "SCHOOL_NOT_FOUND")
     if candidate.school_id == school.pk:
         return None
     return (

@@ -14,7 +14,7 @@ RESERVED_SLUGS = frozenset(
         "live-sessions", "login", "logout", "media", "medical", "meetings", "notifications", "parents",
         "permissions", "platform", "procurement", "quizzes", "records", "reports", "reset-password", "roles",
         "salary", "settings", "static", "staff", "students", "subjects", "timetable", "transcript", "transport",
-        "two-factor", "verify-card", "verify-email", "accept-invitation", "find-school", "sw.js", "manifest.webmanifest",
+        "two-factor", "verify-card", "verify-email", "accept-invitation", "find-school", "platform-admin", "sw.js", "manifest.webmanifest",
         "favicon.ico", "robots.txt", "my-attendance", "my-discipline", "my-documents", "my-graduation-status",
         "my-id-card", "my-lessons", "my-live-sessions", "my-medical", "my-meetings", "my-quizzes", "my-results",
         "my-staff-attendance", "my-fees", "my-salary", "my-subjects", "my-timetable", "my-transport", "health", "www", "app", "nts",

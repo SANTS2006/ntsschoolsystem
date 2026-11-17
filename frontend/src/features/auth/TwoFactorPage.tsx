@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
 import type { ApiError } from "@/lib/api-client";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { AuthCard } from "./components/AuthCard";
 import { AuthenticatorSetup } from "./components/AuthenticatorSetup";
@@ -27,7 +28,7 @@ interface ChallengeState {
 export function TwoFactorPage() {
   const state = (useLocation().state as ChallengeState | null) ?? {};
   if (!state.token || !state.mode) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={signInPath()} replace />;
   }
   return (
     <AuthCard
@@ -99,7 +100,7 @@ function VerifyStep({ token, redirectTo }: { token: string; redirectTo: string }
         </button>
         <button
           type="button"
-          onClick={() => navigate("/login", { replace: true })}
+          onClick={() => navigate(signInPath(), { replace: true })}
           className="text-[var(--color-text-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           Back to sign in

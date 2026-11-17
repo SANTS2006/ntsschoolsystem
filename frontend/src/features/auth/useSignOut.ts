@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { disablePush } from "@/features/notifications/push";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { setSignOutState } from "./signOutStore";
 import { useLogout } from "./useAuth";
@@ -32,7 +33,7 @@ export function useSignOut() {
       await wait(Math.max(0, MIN_WORKING_MS - (Date.now() - started)));
       setSignOutState({ phase: "done" });
       await wait(DONE_MS);
-      navigate("/login", { replace: true, state: options.reason ? { reason: options.reason } : undefined });
+      navigate(signInPath(), { replace: true, state: options.reason ? { reason: options.reason } : undefined });
       setSignOutState({ phase: "idle" });
     },
     [logout, navigate],

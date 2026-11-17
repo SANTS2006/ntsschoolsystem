@@ -76,12 +76,6 @@ export async function fetchSchoolBranding(slug: string): Promise<SchoolBranding>
   return data.school;
 }
 
-/** Public, unauthenticated — used by the generic login page's "find your school" search. */
-export async function searchSchools(query: string): Promise<SchoolBranding[]> {
-  const { data } = await apiClient.get<{ schools: SchoolBranding[] }>("/schools/search/", { params: { q: query } });
-  return data.schools;
-}
-
 export async function deleteSchool(id: string, confirm: string): Promise<void> {
   await apiClient.delete(`/schools/${id}/`, { data: { confirm } });
 }

@@ -10,9 +10,6 @@ export const SITE = {
   phoneDisplay: "+232 31 034 604",
   phoneLink: "tel:+23231034604",
   whatsappLink: "https://wa.me/23231034604",
-  /** Where people sign in and where the application itself lives (the same site, different pages). */
-  appFindSchool: "/find-school",
-  appSignIn: "/login",
   /** Absolute origin for canonical links, the sitemap and social cards. Set SITE_URL when building for another domain. */
   url: (import.meta.env?.VITE_SITE_URL as string | undefined) ?? "https://nts-school-system.onrender.com",
 } as const;

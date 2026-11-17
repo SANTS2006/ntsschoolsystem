@@ -10,7 +10,6 @@ import {
   fetchSchoolBranding,
   fetchSchools,
   getSchool,
-  searchSchools,
   suspendSchool,
   updateMySchool,
   updateSchool,
@@ -53,14 +52,6 @@ export function useSchoolBranding(slug: string | undefined) {
     queryFn: () => fetchSchoolBranding(slug as string),
     enabled: !!slug,
     retry: false,
-  });
-}
-
-export function useSchoolSearch(query: string) {
-  return useQuery<SchoolBranding[], ApiError>({
-    queryKey: [...SCHOOLS_KEY, "search", query],
-    queryFn: () => searchSchools(query),
-    enabled: query.trim().length > 0,
   });
 }
 

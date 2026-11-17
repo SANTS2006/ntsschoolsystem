@@ -25,10 +25,10 @@ export function BrandedLoginPage() {
       <AuthCard mark={<BrandMark />} title="School not found">
         <div className="flex flex-col items-start gap-3">
           <School className="size-8 text-[var(--color-text-muted)]" aria-hidden="true" />
-          <p className="text-sm text-[var(--color-text)]">We couldn't find that school.</p>
-          <a href="/login" className="text-sm font-medium text-[var(--color-primary)]">
-            Go to the sign-in page
-          </a>
+          <p className="text-sm text-[var(--color-text)]">
+            We couldn't find that school. Check the address with your school — it ends with the school's own name, for
+            example /your-school/login.
+          </p>
         </div>
       </AuthCard>
     );
@@ -39,14 +39,6 @@ export function BrandedLoginPage() {
       mark={<BrandMark logo={school.logo} name={school.name} />}
       subtitle={school.name}
       title="Sign in to your account"
-      footer={
-        <p className="mt-5 text-xs text-[var(--color-text-muted)]">
-          Not your school?{" "}
-          <a href="/find-school" className="font-medium text-[var(--color-primary)]">
-            Find it here
-          </a>
-        </p>
-      }
     >
       <LoginForm />
     </AuthCard>

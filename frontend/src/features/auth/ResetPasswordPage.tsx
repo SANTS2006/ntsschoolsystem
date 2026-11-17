@@ -8,6 +8,7 @@ import { BackArrowIcon } from "@/components/ui/BackArrowIcon";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import type { ApiError } from "@/lib/api-client";
+import { signInPath } from "@/lib/schoolSlug";
 
 import { confirmPasswordReset } from "./api";
 import { AuthCard } from "./components/AuthCard";
@@ -41,7 +42,7 @@ export function ResetPasswordPage() {
 
   const backLink = (
     <Link
-      to="/login"
+      to={signInPath()}
       className="back-button"
     >
       <BackArrowIcon className="size-4" />
