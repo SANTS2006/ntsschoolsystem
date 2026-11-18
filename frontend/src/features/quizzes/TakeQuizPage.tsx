@@ -189,7 +189,7 @@ function QuizRunner({
   }
 
   return (
-    <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 p-4 select-none">
+    <div className="flex min-h-full w-full flex-col gap-4 p-3 select-none sm:p-4">
       {needsFullscreen && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[var(--color-bg)]/95 p-6 text-center">
           <AlertTriangle className="size-10 text-[var(--color-warning)]" aria-hidden="true" />
@@ -335,7 +335,7 @@ export function TakeQuizPage() {
 
   if (result) {
     return (
-      <div className="mx-auto max-w-xl p-4">
+      <div className="w-full p-3 sm:p-4">
         <ResultPanel result={result} onExit={leave} />
       </div>
     );
@@ -347,7 +347,7 @@ export function TakeQuizPage() {
 
   if (!quiz) {
     return (
-      <div className="mx-auto max-w-xl p-4">
+      <div className="w-full p-3 sm:p-4">
         <Alert tone="danger">Quiz not found.</Alert>
       </div>
     );
@@ -356,7 +356,7 @@ export function TakeQuizPage() {
   const finished = quiz.my_attempt_status === "submitted" || quiz.my_attempt_status === "auto_submitted";
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 p-4">
+    <div className="flex w-full flex-col gap-4 p-3 sm:p-4">
       <Card>
         <CardContent className="flex flex-col gap-4">
           <div>

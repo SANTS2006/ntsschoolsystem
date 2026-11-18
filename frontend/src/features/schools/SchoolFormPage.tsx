@@ -218,7 +218,7 @@ export function SchoolFormPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <div>
         <h1 className="text-xl font-semibold text-[var(--color-text)]">{isEditMode ? "Edit school" : "Add a school"}</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">

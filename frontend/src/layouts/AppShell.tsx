@@ -274,7 +274,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {user?.is_platform_admin && actingSchool && (
-          <div className="flex shrink-0 items-center justify-between gap-3 bg-[image:var(--gradient-primary)] px-4 py-1.5 text-xs font-medium text-white sm:px-6">
+          <div className="flex shrink-0 items-center justify-between gap-3 bg-[image:var(--gradient-primary)] px-3 py-1.5 text-xs font-medium text-white sm:px-4">
             <span>
               Viewing <strong>{actingSchool.name}</strong> as platform admin
             </span>
@@ -291,7 +291,7 @@ export function AppShell() {
           </div>
         )}
         <MaintenanceBanner />
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_85%,transparent)] px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_85%,transparent)] px-3 backdrop-blur-md sm:px-4">
           <button
             type="button"
             aria-label="Open navigation"
@@ -314,8 +314,9 @@ export function AppShell() {
             <UserMenu />
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto bg-[var(--color-bg-subtle)] p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-[1400px]">
+        <main className="flex-1 overflow-y-auto bg-[var(--color-bg-subtle)] p-3 sm:p-4">
+          {/* Pages use the full width of the window, with a small even margin around them. */}
+          <div className="w-full">
           <PageOutlet />
           </div>
         </main>
