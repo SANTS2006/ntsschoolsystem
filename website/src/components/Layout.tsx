@@ -59,26 +59,53 @@ function FeaturesMenu({ item }: { item: Extract<(typeof NAV)[number], { children
   );
 }
 
-/** Clicks on the header bar that land on empty space (not a link, button or menu) — five within a few seconds opens the
- * platform administrators' sign-in page, which the site deliberately doesn't link to. */
-const SECRET_CLICKS = 5;
-const SECRET_WINDOW_MS = 3000;
+/** The hidden Platform Admin entrance: five clicks in a row, within a few seconds, on empty space of the header bar
+ * (never on a link, button, menu or the mobile menu). The fifth asks the server for a fresh, single-use Platform Admin
+ * address and goes there; the address is never shown, stored or logged here. */
+export const SECRET_CLICKS = 5;
+export const SECRET_WINDOW_MS = 3000;
+
+/** Pure click counter: the recent valid clicks after one more at `now` (older ones drop out of the window). */
+export function countHeaderClick(clicks: number[], now: number): number[] {
+  return [...clicks.filter((t) => now - t < SECRET_WINDOW_MS), now];
+}
+
+/** Whether a click on the header landed on its empty space. */
+export function isEmptyHeaderSpace(target: HTMLElement): boolean {
+  return (
+    !!target.closest(".header-inner") &&
+    !target.closest("a, button, input, select, textarea, label, img, [role='button'], .menu, .mobile-nav")
+  );
+}
 
 function useHiddenAdminEntry() {
   const clicks = useRef<number[]>([]);
+  const busy = useRef(false);
   return (event: ReactMouseEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("a, button, input, select, textarea, label, [role='button'], .menu")) {
+    if (!isEmptyHeaderSpace(event.target as HTMLElement)) {
       clicks.current = [];
       return;
     }
-    const now = Date.now();
-    clicks.current = [...clicks.current.filter((t) => now - t < SECRET_WINDOW_MS), now];
-    if (clicks.current.length >= SECRET_CLICKS) {
-      clicks.current = [];
-      // A full page load: the sign-in page belongs to the application, not this website's router.
-      window.location.assign("/platform-admin/login");
-    }
+    clicks.current = countHeaderClick(clicks.current, Date.now());
+    if (clicks.current.length < SECRET_CLICKS || busy.current) return;
+    clicks.current = [];
+    busy.current = true;
+    fetch("/api/v1/auth/platform-access/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      referrerPolicy: "no-referrer",
+      body: JSON.stringify({ gesture: "navbar-five-click" }),
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { login_url?: string } | null) => {
+        // replace(): the secret address never becomes a back-button entry of this page.
+        if (data?.login_url) window.location.replace(data.login_url);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        busy.current = false;
+      });
   };
 }
 

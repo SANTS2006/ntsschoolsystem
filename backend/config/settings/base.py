@@ -352,6 +352,8 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": "10/min",
+        # The website's hidden gesture that issues a Platform Admin address (apps.platform_admin.access_keys).
+        "platform_access": env("PLATFORM_ACCESS_RATE", "10/hour"),
         "auth_password_reset": "5/min",
         "auth_refresh": "30/min",
         "auth_two_factor": "10/min",
@@ -409,6 +411,11 @@ X_FRAME_OPTIONS = "DENY"
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
+# Platform Admin access keys (apps.platform_admin.access_keys): minutes a new key may be used to sign in, and
+# hours a signed-in key stays valid at most (sign-out revokes it sooner).
+PLATFORM_ACCESS_LOGIN_TTL_MINUTES = int(env("PLATFORM_ACCESS_LOGIN_TTL_MINUTES", "10"))
+PLATFORM_ACCESS_SESSION_HOURS = int(env("PLATFORM_ACCESS_SESSION_HOURS", "12"))
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -419,9 +426,15 @@ LOGGING = {
     },
     "filters": {
         "request_id": {"()": "apps.common.request_id.RequestIdFilter"},
+        # Keeps Platform Admin access-key addresses (/<key>/...) out of the logs.
+        "redact_platform_key": {"()": "apps.platform_admin.log_filters.RedactAccessKeyFilter"},
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "verbose", "filters": ["request_id"]},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+            "filters": ["request_id", "redact_platform_key"],
+        },
     },
     "loggers": {
         "django": {"handlers": ["console"], "level": "INFO"},

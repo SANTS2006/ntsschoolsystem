@@ -1,5 +1,7 @@
 from django.urls import path
 
+from apps.platform_admin.access_keys import IssuePlatformAccessKeyView
+
 from . import two_factor_views, views
 
 app_name = "authentication"
@@ -31,6 +33,7 @@ urlpatterns = [
     ),
     path("accept-invitation/", views.AcceptInvitationView.as_view(), name="accept-invitation"),
     # Two-factor authentication
+    path("platform-access/", IssuePlatformAccessKeyView.as_view(), name="platform-access"),
     path("2fa/verify/", two_factor_views.TwoFactorVerifyView.as_view(), name="2fa-verify"),
     path("2fa/setup/begin/", two_factor_views.TwoFactorSetupBeginView.as_view(), name="2fa-setup-begin"),
     path("2fa/setup/confirm/", two_factor_views.TwoFactorSetupConfirmView.as_view(), name="2fa-setup-confirm"),

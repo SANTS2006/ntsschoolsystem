@@ -7,7 +7,7 @@ import { useCurrentUser, useHeartbeat } from "@/features/auth/useAuth";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { LiveUpdates } from "@/features/notifications/LiveUpdates";
 import { useIdleLogout } from "@/hooks/useIdleLogout";
-import { PLATFORM_LOGIN_PATH, goTo, leaveToWebsite, schoolPath, useSchoolSlug } from "@/lib/schoolSlug";
+import { PLATFORM_LOGIN_PATH, currentPlatformKey, goTo, leaveToWebsite, schoolPath, useSchoolSlug } from "@/lib/schoolSlug";
 
 /** Shown only when the app cannot even find out who is signed in. It keeps trying by itself (the server may be waking up
  * or the connection slow), so the person usually never has to press anything. */
@@ -78,7 +78,7 @@ export function ProtectedRoute() {
     if (slug) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
     // Outside a school only the platform console needs a sign-in; anywhere else goes back to the public website,
     // so the platform administrators' sign-in page is never handed to a stray visitor.
-    if (location.pathname.startsWith("/platform")) {
+    if (currentPlatformKey()) {
       return <Navigate to={PLATFORM_LOGIN_PATH} replace state={{ from: location.pathname }} />;
     }
     leaveToWebsite();

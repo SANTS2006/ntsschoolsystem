@@ -5,7 +5,7 @@ import { FormModal } from "@/components/FormModal";
 
 import { FullPageSpinner } from "@/components/ui/Spinner";
 import { lazyRetry } from "@/lib/lazyRetry";
-import { PLATFORM_LOGIN_PATH, useSchoolSlug } from "@/lib/schoolSlug";
+import { PLATFORM_LOGIN_PATH, currentPlatformKey, useSchoolSlug } from "@/lib/schoolSlug";
 
 import { CategoriesListPage as DocumentCategoriesListPage } from "@/features/documents/CategoriesListPage";
 import { CategoryFormPage as DocumentCategoryFormPage } from "@/features/documents/CategoryFormPage";
@@ -291,6 +291,7 @@ export function AppRoutes() {
   // Inside a school's address (/greenwood/...) the router is mounted at that slug: its own login and
   // application forms exist, and the platform / generic pages do not. Outside, the opposite.
   const slug = useSchoolSlug();
+  const platformKey = currentPlatformKey();
   return (
     <Suspense fallback={<FullPageSpinner />}>
     <Routes>
@@ -299,7 +300,7 @@ export function AppRoutes() {
             administrators sign in at PLATFORM_LOGIN_PATH, which nothing links to. */}
         <Route path="/login" element={slug ? <BrandedLoginPage /> : <LegacySchoolLoginRedirect />} />
         {!slug && <Route path="/login/:slug" element={<LegacySchoolLoginRedirect />} />}
-        {!slug && <Route path={PLATFORM_LOGIN_PATH} element={<LoginPage />} />}
+        {platformKey && <Route path={PLATFORM_LOGIN_PATH} element={<LoginPage />} />}
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/two-factor" element={<TwoFactorPage />} />
@@ -333,21 +334,24 @@ export function AppRoutes() {
           <Route path="/notifications" element={<NotificationsListPage />} />
         </Route>
 
-        <Route element={<PlatformShell />}>
-          <Route path="/platform" element={<Navigate to="/platform/overview" replace />} />
-          <Route path="/platform/overview" element={<PlatformOverviewPage />} />
-          <Route path="/platform/schools" element={<SchoolsListPage />} />
-          <Route path="/platform/schools/new" element={<SchoolFormPage />} />
-          <Route path="/platform/schools/:id" element={<SchoolDetailPage />} />
-          <Route path="/platform/schools/:id/edit" element={<FormModal list={<SchoolsListPage />} large><SchoolFormPage /></FormModal>} />
-          <Route path="/platform/schools/:id/suspend" element={<SchoolSuspendFormPage />} />
-          <Route path="/platform/schools/:id/delete" element={<SchoolDeletePage />} />
-          <Route path="/platform/enquiries" element={<EnquiriesPage />} />
-          <Route path="/platform/maintenance" element={<MaintenancePage />} />
-          <Route path="/platform/backups" element={<BackupsPage />} />
-          <Route path="/platform/admins" element={<PlatformAdminsListPage />} />
-          <Route path="/platform/admins/new" element={<InvitePlatformAdminFormPage />} />
-        </Route>
+        {/* The platform console exists only on a Platform Admin address (/<key>/platform/...). */}
+        {platformKey && (
+          <Route element={<PlatformShell />}>
+            <Route path="/platform" element={<Navigate to="/platform/overview" replace />} />
+            <Route path="/platform/overview" element={<PlatformOverviewPage />} />
+            <Route path="/platform/schools" element={<SchoolsListPage />} />
+            <Route path="/platform/schools/new" element={<SchoolFormPage />} />
+            <Route path="/platform/schools/:id" element={<SchoolDetailPage />} />
+            <Route path="/platform/schools/:id/edit" element={<FormModal list={<SchoolsListPage />} large><SchoolFormPage /></FormModal>} />
+            <Route path="/platform/schools/:id/suspend" element={<SchoolSuspendFormPage />} />
+            <Route path="/platform/schools/:id/delete" element={<SchoolDeletePage />} />
+            <Route path="/platform/enquiries" element={<EnquiriesPage />} />
+            <Route path="/platform/maintenance" element={<MaintenancePage />} />
+            <Route path="/platform/backups" element={<BackupsPage />} />
+            <Route path="/platform/admins" element={<PlatformAdminsListPage />} />
+            <Route path="/platform/admins/new" element={<InvitePlatformAdminFormPage />} />
+          </Route>
+        )}
 
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<DashboardPage />} />

@@ -54,6 +54,15 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise exceptions.AuthenticationFailed("Your access has been suspended. Please contact the school.", code="ACCESS_REVOKED")
         # Which of their roles a multi-role user is working as (see apps.authorization.services.active_role_slug).
         user.active_role_slug = (request.META.get("HTTP_X_ACTIVE_ROLE", "") or "").strip().lower()[:100] or None
+        # A platform administrator's session only counts when the request also carries their own active
+        # Platform Admin access key (apps.platform_admin.access_keys). Without it — an old or revoked
+        # address, a request from outside the platform pages, a stolen cookie — they're simply not signed in.
+        # Signing out is still allowed, so a session can always be ended.
+        if user.is_platform_admin and request.path != "/api/v1/auth/logout/":
+            from apps.platform_admin import access_keys
+
+            if not access_keys.check_request(request, user):
+                raise exceptions.AuthenticationFailed("Not signed in.", code="NOT_AUTHENTICATED")
         if user.must_change_password and request.path not in self.PASSWORD_CHANGE_ALLOWED_PATHS:
             raise PasswordChangeRequired()
         return user, validated_token

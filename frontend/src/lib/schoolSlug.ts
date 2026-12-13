@@ -18,28 +18,52 @@ export const RESERVED_PATHS = new Set([
   "my-staff-attendance", "my-fees", "my-salary", "my-subjects", "my-timetable", "my-transport", "health", "www", "app", "nts",
 ]);
 
+/** A Platform Admin access key: the 32 letters-and-digits first segment of every Platform Admin address
+ * (`/<key>/platform-admin/login`, `/<key>/platform/...`). Issued by the server (apps.platform_admin.access_keys);
+ * no school may have an address of this shape. */
+const PLATFORM_KEY_PATTERN = /^[A-Za-z0-9]{32}$/;
+
+/** The Platform Admin access key a URL path starts with, or null. */
+export function platformKeyFromPath(pathname: string): string | null {
+  const first = pathname.split("/").filter(Boolean)[0];
+  return first && PLATFORM_KEY_PATTERN.test(first) ? first : null;
+}
+
+/** The access key of the page currently open, read from the address each time (it is never copied into app
+ * state or storage): the API client sends it back on every request from a Platform Admin page. */
+export function currentPlatformKey(): string | null {
+  return platformKeyFromPath(window.location.pathname);
+}
+
+/** A full address inside the current Platform Admin area (`/platform` -> `/<key>/platform`). */
+export function platformPath(path: string): string {
+  const key = currentPlatformKey();
+  return key ? `/${key}${path}` : path;
+}
+
 /** The school slug a URL path belongs to, or null for the platform / generic / public pages. */
 export function schoolSlugFromPath(pathname: string): string | null {
   const first = pathname.split("/").filter(Boolean)[0];
-  if (!first || RESERVED_PATHS.has(first.toLowerCase())) return null;
+  if (!first || RESERVED_PATHS.has(first.toLowerCase()) || PLATFORM_KEY_PATTERN.test(first)) return null;
   return first;
 }
 
-/** The platform administrators' sign-in page. Deliberately not "/login": nothing links to it (the public website
- * opens it only through a hidden gesture), and a plain "/login" without a school leads back to the website. */
+/** The platform administrators' sign-in page, relative to the router — which is mounted at `/<key>` on a Platform
+ * Admin address. It exists only there: without a valid key there is no platform sign-in page at all. */
 export const PLATFORM_LOGIN_PATH = "/platform-admin/login";
 
-/** Where "sign in" is for whoever is on this page: their school's own sign-in page (router-relative "/login" under
- * the school's address) or, outside any school, the platform administrators' one. */
+/** Where "sign in" is for whoever is on this page: their school's own sign-in page or, on a Platform Admin
+ * address, the platform one (both router-relative). Elsewhere "/login" leads back to the website. */
 export function signInPath(): string {
-  return schoolSlugFromPath(window.location.pathname) ? "/login" : PLATFORM_LOGIN_PATH;
+  return currentPlatformKey() ? PLATFORM_LOGIN_PATH : "/login";
 }
 
-/** Sends a visitor who isn't signed in, outside any school and the platform console, to the public website. The
- * website is served at "/" by the production server; the local dev server has no website (its "/" is this app), so
- * there it goes to the platform sign-in instead of reloading in a loop. */
+/** Sends a visitor who isn't signed in, outside any school and Platform Admin address, to the public website,
+ * which the production server serves at "/". The local dev server has no website (its "/" is this app), so there
+ * it goes to the website's own preview server instead of reloading in a loop. */
 export function leaveToWebsite(): void {
-  goTo(import.meta.env.DEV ? PLATFORM_LOGIN_PATH : "/", { replace: true });
+  const devWebsite = (import.meta.env.VITE_WEBSITE_DEV_URL as string | undefined) ?? "http://localhost:4181/";
+  goTo(import.meta.env.DEV ? devWebsite : "/", { replace: true });
 }
 
 /** The school this page is being viewed under (null for the platform console and generic pages). */

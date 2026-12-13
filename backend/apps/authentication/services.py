@@ -28,6 +28,11 @@ def _get_user_from_uid(uidb64: str) -> User:
 def blacklist_all_outstanding_tokens(user) -> None:
     for outstanding in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=outstanding)
+    # Cutting every session also retires any Platform Admin address the person was using.
+    if getattr(user, "is_platform_admin", False):
+        from apps.platform_admin.access_keys import revoke_for_user
+
+        revoke_for_user(user, reason="sessions_revoked")
 
 
 def _refuse_default_password(user, new_password: str) -> None:

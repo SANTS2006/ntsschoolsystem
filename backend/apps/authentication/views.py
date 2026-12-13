@@ -14,6 +14,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.audit.services import log_action
 from apps.common.views import TenantScopedAPIView
 
+from apps.platform_admin import access_keys
+
 from . import google, lockout, services, two_factor
 from .access import student_access_revoked
 from .cookies import clear_auth_cookies, issue_tokens_for_user, set_auth_cookies
@@ -71,6 +73,9 @@ def _two_factor_challenge(user, code: str, *, purpose: str):
 
 def _complete_login(request, user):
     """Issue the session cookies and the user payload. The single place a session is ever created."""
+    # A platform administrator's session is tied to the Platform Admin access key they signed in through.
+    if user.is_platform_admin and not access_keys.bind_for_login(request, user):
+        return _invalid_credentials()
     access_token, refresh_token = issue_tokens_for_user(user)
     response = _ok("Logged in.", user=CurrentUserSerializer(user).data)
     set_auth_cookies(response, access_token=access_token, refresh_token=refresh_token)
@@ -126,6 +131,16 @@ class LoginView(APIView):
 
         ip = _client_ip(request)
         candidate = User.objects.filter(email__iexact=email).select_related("school").first()
+
+        # Platform administrators sign in only through an active Platform Admin address; anywhere else they
+        # get the same generic answer as a wrong password, so nothing reveals that the account exists.
+        if candidate is not None and candidate.is_platform_admin and not access_keys.can_sign_in(request):
+            lockout.burn_password_hash_time(password)
+            log_action(
+                action="auth.platform_login_without_key", actor=candidate, entity_type="User",
+                entity_id=str(candidate.pk), severity="warning", metadata={"ip": ip},
+            )
+            return _invalid_credentials()
 
         if candidate is not None and settings.LOGIN_SCOPE_ENFORCEMENT:
             wrong = _wrong_sign_in_page(candidate, serializer.validated_data.get("school_slug", ""))
@@ -259,6 +274,8 @@ class GoogleLoginView(LoginView):
             )
         if lockout.is_locked(user):
             return _invalid_credentials()
+        if user.is_platform_admin and not access_keys.can_sign_in(request):
+            return _invalid_credentials()
         if settings.LOGIN_SCOPE_ENFORCEMENT:
             wrong = _wrong_sign_in_page(user, serializer.validated_data.get("school_slug", ""))
             if wrong is not None:
@@ -284,6 +301,9 @@ class LogoutView(TenantScopedAPIView):
             except TokenError:
                 pass
 
+        if request.user.is_platform_admin:
+            # The Platform Admin address used for this session dies with it; the next sign-in needs a new one.
+            access_keys.revoke_for_user(request.user, reason="signed_out")
         response = _ok("Logged out.")
         clear_auth_cookies(response)
         log_action(

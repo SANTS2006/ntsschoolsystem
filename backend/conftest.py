@@ -71,3 +71,17 @@ def api_client():
 @pytest.fixture
 def csrf_api_client():
     return APIClient(enforce_csrf_checks=True)
+
+
+@pytest.fixture(autouse=True)
+def _platform_access_keys(request, monkeypatch):
+    """The Platform Admin access-key barrier (apps.platform_admin.access_keys) is stood aside for tests that
+    aren't about it, so the many existing tests that sign in as a platform administrator keep testing what
+    they test. Tests of the barrier itself opt back in with @pytest.mark.real_platform_keys."""
+    if request.node.get_closest_marker("real_platform_keys"):
+        return
+    from apps.platform_admin import access_keys
+
+    monkeypatch.setattr(access_keys, "can_sign_in", lambda request: True)
+    monkeypatch.setattr(access_keys, "bind_for_login", lambda request, user: True)
+    monkeypatch.setattr(access_keys, "check_request", lambda request, user: True)

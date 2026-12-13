@@ -27,6 +27,10 @@ RESERVED_SLUGS = frozenset(
 
 
 def validate_school_slug(value: str) -> str:
+    # A 32-character letters-and-digits first segment is a Platform Admin access-key address
+    # (apps.platform_admin.access_keys), so no school may use an address of that shape.
+    if len(value) == 32 and value.isalnum():
+        raise serializers.ValidationError("This address is not available. Choose a different one.")
     if value.lower() in RESERVED_SLUGS:
         raise serializers.ValidationError("That address is reserved by the system — please choose another.")
     return value

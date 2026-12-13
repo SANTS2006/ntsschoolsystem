@@ -18,7 +18,7 @@ import "@fontsource/poppins/700.css";
 import "./index.css";
 import { installGlobalErrorHandlers } from "./lib/clientErrors";
 import { queryClient } from "./lib/query-client";
-import { SchoolSlugContext, schoolSlugFromPath } from "./lib/schoolSlug";
+import { SchoolSlugContext, platformKeyFromPath, schoolSlugFromPath } from "./lib/schoolSlug";
 import { PwaPrompts } from "./pwa/PwaPrompts";
 import { initPwa } from "./pwa/pwaStore";
 
@@ -28,6 +28,10 @@ installGlobalErrorHandlers();
 // A school's pages all live under its slug (/greenwood/dashboard), so the router is mounted at that address and
 // every link inside the app stays within the school on its own. Platform and generic pages have no slug.
 const schoolSlug = schoolSlugFromPath(window.location.pathname);
+// Platform Admin pages live under a server-issued secret prefix (/<key>/platform/...): the router is mounted there
+// the same way, so the platform's own routes ("/platform/...") stay as they are.
+const platformKey = platformKeyFromPath(window.location.pathname);
+const routerBase = schoolSlug ? `/${schoolSlug}` : platformKey ? `/${platformKey}` : undefined;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -36,7 +40,7 @@ createRoot(document.getElementById("root")!).render(
         <ConfirmProvider>
           <FileViewerProvider>
             <SchoolSlugContext.Provider value={schoolSlug}>
-              <BrowserRouter basename={schoolSlug ? `/${schoolSlug}` : undefined}>
+              <BrowserRouter basename={routerBase}>
                 <BrandProvider />
                 <SignOutOverlay />
                 <ErrorBoundary fullScreen>

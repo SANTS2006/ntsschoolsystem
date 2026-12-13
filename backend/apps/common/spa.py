@@ -121,11 +121,24 @@ def spa_index(request, *args, **kwargs):
         # Marketing pages are the same for everyone, so they may be cached briefly by browsers and the CDN.
         response.headers["Cache-Control"] = "public, max-age=300, must-revalidate"
         return response
+    # Platform Admin pages live under a per-session secret address (/<key>/...). It is served only while that
+    # key is active; an unknown, expired or revoked one gets the ordinary 404, indistinguishable from any
+    # other missing page. (The API checks the key again on every request — see apps.platform_admin.access_keys.)
+    from apps.platform_admin import access_keys
+
+    platform_key = access_keys.path_key(request.path)
+    if platform_key is not None and access_keys.find_active(platform_key) is None:
+        raise Http404
     index = Path(settings.FRONTEND_DIST_DIR) / "index.html"
     if not index.is_file():
         raise Http404("Frontend build not found.")
     response = FileResponse(open(index, "rb"), content_type="text/html; charset=utf-8")
     apply_document_headers(response.headers)
+    if platform_key is not None:
+        # Never leak the secret address to another site, and never keep the page in a shared cache.
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
 

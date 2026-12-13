@@ -2,6 +2,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 
 import { getActingSchool } from "./actingSchool";
 import { getActiveRoleSlug } from "./activeRole";
+import { currentPlatformKey } from "./schoolSlug";
 import { markFailed, markOk, markRetrying, waitForOnline } from "./connection";
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
@@ -159,6 +160,12 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const activeRole = getActiveRoleSlug();
   if (activeRole) {
     config.headers.set("X-Active-Role", activeRole);
+  }
+  // On a Platform Admin address, every request carries its access key; the server refuses a platform
+  // administrator's session without it (apps.platform_admin.access_keys). Same-origin only, never logged here.
+  const platformKey = currentPlatformKey();
+  if (platformKey) {
+    config.headers.set("X-Platform-Access", platformKey);
   }
   return config;
 });

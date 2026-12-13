@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { FullPageSpinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/toastContext";
 import { setActingSchool } from "@/lib/actingSchool";
-import { goTo, schoolPath } from "@/lib/schoolSlug";
+import { goTo, platformPath } from "@/lib/schoolSlug";
 import type { ApiError } from "@/lib/api-client";
 import { generalErrorMessage } from "@/lib/formErrors";
 
@@ -39,8 +39,9 @@ export function SchoolDetailPage() {
   const handleViewSchoolData = () => {
     if (!school) return;
     setActingSchool({ id: school.id, name: school.name });
-    // The school's pages live under its own address, which is a different part of the site from this console.
-    goTo(schoolPath(school.slug, "/dashboard"));
+    // Viewing a school's data is still Platform Admin work, so it stays under this Platform Admin address (the
+    // school is chosen by the X-Acting-School header, not by the school's own address).
+    goTo(platformPath("/dashboard"));
   };
 
   const handleActivate = () => {

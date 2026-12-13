@@ -121,3 +121,39 @@ describe("enquiry form", () => {
     expect(screen.getByLabelText("Full name")).toHaveValue("Joe Bangura");
   });
 });
+
+describe("hidden Platform Admin entrance", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks the server for a new address only after five clicks on empty header space", async () => {
+    const { Layout } = await import("@/components/Layout");
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ login_url: "/" + "a".repeat(32) + "/platform-admin/login" }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const replace = vi.fn();
+    vi.stubGlobal("location", { ...window.location, replace });
+    const { container } = rtl(
+      <MemoryRouter>
+        <Layout>
+          <p>page</p>
+        </Layout>
+      </MemoryRouter>,
+    );
+    const empty = container.querySelector(".header-inner") as HTMLElement;
+    const user = userEvent.setup();
+
+    for (let i = 0; i < 4; i++) await user.click(empty);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // A click on a link breaks the run: four more empty clicks are still not enough.
+    await user.click(screen.getAllByRole("link", { name: /request a demo/i })[0]);
+    for (let i = 0; i < 4; i++) await user.click(empty);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(empty);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/auth/platform-access/");
+    expect(JSON.parse(init.body)).toEqual({ gesture: "navbar-five-click" });
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/" + "a".repeat(32) + "/platform-admin/login"));
+    vi.unstubAllGlobals();
+  });
+});

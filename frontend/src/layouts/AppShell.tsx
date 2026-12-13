@@ -13,7 +13,7 @@ import { isNavItemVisible, useActiveRole, useCurrentUser } from "@/features/auth
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { useActingSchool } from "@/hooks/useActingSchool";
 import { clearActingSchool } from "@/lib/actingSchool";
-import { goTo } from "@/lib/schoolSlug";
+import { goTo, platformPath } from "@/lib/schoolSlug";
 import { cn } from "@/lib/cn";
 import { schoolInitials } from "@/lib/schoolInitials";
 
@@ -214,7 +214,7 @@ export function AppShell() {
 
   if (user?.is_platform_admin && !actingSchool) {
     // The console is a different part of the site from any school's address, so this is a real page load.
-    goTo("/platform", { replace: true });
+    goTo(platformPath("/platform"), { replace: true });
     return <FullPageSpinner />;
   }
 
@@ -282,7 +282,7 @@ export function AppShell() {
               type="button"
               onClick={() => {
                 clearActingSchool();
-                goTo("/platform");
+                goTo(platformPath("/platform"));
               }}
               className="rounded px-2 py-0.5"
             >
