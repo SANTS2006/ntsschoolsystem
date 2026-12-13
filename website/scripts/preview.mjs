@@ -16,6 +16,11 @@ createServer((req, res) => {
     res.writeHead(201, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ success: true, message: "Received", code: "OK", errors: [], reference: "PREVIEW1" }));
   }
+  if (url.pathname === "/api/v1/auth/platform-access/" && req.method === "POST") {
+    // Stand-in for the real key issuer, so the hidden five-click entrance can be tried without the backend.
+    res.writeHead(201, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ success: true, login_url: "/PREVIEWPREVIEWPREVIEWPREVIEW0000/platform-admin/login" }));
+  }
   let file = path.join(dist, decodeURIComponent(url.pathname));
   if (!file.startsWith(dist)) return res.writeHead(403).end();
   if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, "index.html");

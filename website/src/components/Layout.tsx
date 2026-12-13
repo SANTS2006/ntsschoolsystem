@@ -59,21 +59,24 @@ function FeaturesMenu({ item }: { item: Extract<(typeof NAV)[number], { children
   );
 }
 
-/** The hidden Platform Admin entrance: five clicks in a row, within a few seconds, on empty space of the header bar
- * (never on a link, button, menu or the mobile menu). The fifth asks the server for a fresh, single-use Platform Admin
+/** The hidden Platform Admin entrance: five clicks in a row on empty space of the header bar — anywhere on the bar,
+ * including the margins beside its centred content on wide screens — never on a link, button, menu or the mobile
+ * menu, each click no more than a moment after the last. The fifth asks the server for a fresh, single-use Platform Admin
  * address and goes there; the address is never shown, stored or logged here. */
 export const SECRET_CLICKS = 5;
-export const SECRET_WINDOW_MS = 3000;
+/** Longest pause allowed between two clicks of the run; a longer pause starts a new run. */
+export const SECRET_GAP_MS = 1500;
 
-/** Pure click counter: the recent valid clicks after one more at `now` (older ones drop out of the window). */
+/** Pure click counter: the current run of clicks after one more at `now`. */
 export function countHeaderClick(clicks: number[], now: number): number[] {
-  return [...clicks.filter((t) => now - t < SECRET_WINDOW_MS), now];
+  const last = clicks[clicks.length - 1];
+  return last !== undefined && now - last <= SECRET_GAP_MS ? [...clicks, now] : [now];
 }
 
 /** Whether a click on the header landed on its empty space. */
 export function isEmptyHeaderSpace(target: HTMLElement): boolean {
   return (
-    !!target.closest(".header-inner") &&
+    !!target.closest(".site-header") &&
     !target.closest("a, button, input, select, textarea, label, img, [role='button'], .menu, .mobile-nav")
   );
 }

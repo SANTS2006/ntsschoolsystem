@@ -138,7 +138,8 @@ describe("hidden Platform Admin entrance", () => {
         </Layout>
       </MemoryRouter>,
     );
-    const empty = container.querySelector(".header-inner") as HTMLElement;
+    // The bar itself: on wide screens this is the margin beside the centred content.
+    const empty = container.querySelector(".site-header") as HTMLElement;
     const user = userEvent.setup();
 
     for (let i = 0; i < 4; i++) await user.click(empty);
