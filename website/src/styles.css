@@ -68,7 +68,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--navy-700) var(--surface-alt
 ::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #123aa3, var(--teal)); }
 
 /* ---------- Utilities ---------- */
-.container { width: min(100% - 2rem, var(--maxw)); margin-inline: auto; }
+/* Every section spans 90% of the page width, centred. */
+.container { width: 90%; margin-inline: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 200; background: var(--amber); color: var(--navy-900); padding: 0.7rem 1.1rem; border-radius: 8px; font-weight: 600; text-decoration: none; transition: top 0.15s; }
 .skip-link:focus { top: 1rem; }
